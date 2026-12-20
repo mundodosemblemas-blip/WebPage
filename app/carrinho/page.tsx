@@ -138,6 +138,9 @@ export default function CarrinhoPage() {
             <span className="font-headline-md text-headline-md text-primary">
               {formatCVE(total)}
             </span>
+            <span className="font-label-sm text-[10px] text-on-surface-variant">
+              + portes, no passo seguinte
+            </span>
           </div>
           <Link
             href="/finalizar"

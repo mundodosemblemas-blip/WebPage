@@ -177,6 +177,55 @@ export function isBatchOpen(b: Pick<Batch, "stage" | "opensAt" | "closesAt">, no
 }
 
 // ---------------------------------------------------------------------------
+// Delivery and payment settings
+// ---------------------------------------------------------------------------
+
+// The inhabited islands, in the order customers expect to see them.
+export const ISLANDS = [
+  "Santiago",
+  "São Vicente",
+  "Sal",
+  "Boa Vista",
+  "Fogo",
+  "Santo Antão",
+  "São Nicolau",
+  "Maio",
+  "Brava",
+] as const;
+
+export interface ShippingOption {
+  id: string;
+  island: string;
+  method: "delivery" | "pickup";
+  label: string; // "Entrega ao domicílio", "Levantar na loja (Plateau)"
+  price: number | null; // CVE; null = to be agreed
+  note: string | null; // "2 a 4 dias úteis"
+  active: boolean;
+  sortOrder: number;
+}
+
+// Where the customer sends the money. Every field is optional: the shop says
+// "we will send you the details" until the admin fills them in.
+export interface BankDetails {
+  bankName?: string;
+  holder?: string;
+  nib?: string;
+  iban?: string;
+  swift?: string;
+  instructions?: string;
+}
+
+export interface ContactDetails {
+  whatsapp?: string; // CV number, shown as a WhatsApp link
+  email?: string;
+  pickupAddress?: string;
+}
+
+export function hasBankDetails(b: BankDetails | null | undefined): boolean {
+  return Boolean(b && (b.nib || b.iban));
+}
+
+// ---------------------------------------------------------------------------
 // Orders
 // ---------------------------------------------------------------------------
 
@@ -197,8 +246,14 @@ export interface OrderItem {
 
 // 'pending'   — the customer can still change it themselves
 // 'confirmed' — the admin approved it; the customer view becomes read-only
+// 'shipped'   — sent, or ready to collect (pickup)
+// 'delivered' — in the customer's hands
 // 'cancelled' — closed without being fulfilled
-export type OrderStatus = "pending" | "confirmed" | "cancelled";
+// Payment is tracked separately (paidAt), since a pre-sale order can be paid
+// long before it ships.
+export type OrderStatus = "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
+
+export type ShippingMethod = "delivery" | "pickup";
 
 export interface Order {
   code: string; // human-friendly order code, e.g. MDE-7F3A
@@ -212,6 +267,16 @@ export interface Order {
   paymentDueAt?: string; // ISO; unpaid after this, the order is cancelled
   paidAt?: string; // ISO, set when the admin records the transfer
   cancelReason?: "expired" | "admin";
+  // Delivery, as chosen at checkout (snapshots — an order outlives its option)
+  island?: string;
+  shippingMethod?: ShippingMethod;
+  shippingLabel?: string;
+  shippingPrice?: number | null; // CVE; null = to be agreed with the customer
+  address?: string;
+  notes?: string;
+  proofUploadedAt?: string; // ISO; the customer sent a proof of transfer
+  shippedAt?: string; // ISO
+  deliveredAt?: string; // ISO
   createdAt: string; // ISO
   updatedAt: string; // ISO
 }
@@ -228,8 +293,17 @@ export function isAwaitingPayment(order: Pick<Order, "status" | "paidAt">): bool
 export const ORDER_STATUSES: { value: OrderStatus; label: string }[] = [
   { value: "pending", label: "Pendente" },
   { value: "confirmed", label: "Confirmado" },
+  { value: "shipped", label: "Enviado" },
+  { value: "delivered", label: "Entregue" },
   { value: "cancelled", label: "Cancelado" },
 ];
+
+// "Enviado" reads wrong for an order the customer collects.
+export function orderStatusLabel(order: Pick<Order, "status" | "shippingMethod" | "cancelReason">): string {
+  if (order.status === "shipped" && order.shippingMethod === "pickup") return "Pronto para levantar";
+  if (order.status === "cancelled" && order.cancelReason === "expired") return "Expirado";
+  return ORDER_STATUS_LABEL[order.status] ?? order.status;
+}
 
 export const ORDER_STATUS_LABEL: Record<string, string> = Object.fromEntries(
   ORDER_STATUSES.map((s) => [s.value, s.label])
@@ -238,18 +312,29 @@ export const ORDER_STATUS_LABEL: Record<string, string> = Object.fromEntries(
 export const ORDER_STATUS_BADGE: Record<string, string> = {
   pending: "bg-secondary-container text-on-secondary-container",
   confirmed: "bg-primary-container text-on-primary-container",
+  shipped: "bg-primary text-on-primary",
+  delivered: "bg-inverse-surface text-inverse-on-surface",
   cancelled: "bg-error-container text-on-error-container",
 };
 
 // The single rule behind the whole edit lock: a customer may change an order
-// only while it is still pending. Enforced server-side in lib/db/orders.ts —
-// the UI uses this only to decide what to render.
-export function isCustomerEditable(order: Pick<Order, "status">): boolean {
-  return order.status === "pending";
+// only while it is still pending, and not once they have sent the money (the
+// amount would no longer match). Enforced in the database — the UI uses this
+// only to decide what to render.
+export function isCustomerEditable(
+  order: Pick<Order, "status" | "proofUploadedAt" | "paidAt">
+): boolean {
+  return order.status === "pending" && !order.proofUploadedAt && !order.paidAt;
 }
 
-export function orderTotal(order: Pick<Order, "items">): number {
+// The products alone.
+export function orderSubtotal(order: Pick<Order, "items">): number {
   return order.items.reduce((sum, it) => sum + (it.price ?? 0) * it.qty, 0);
+}
+
+// What the customer pays: products plus shipping (when the price is known).
+export function orderTotal(order: Pick<Order, "items" | "shippingPrice">): number {
+  return orderSubtotal(order) + (order.shippingPrice ?? 0);
 }
 
 export function orderCount(order: Pick<Order, "items">): number {

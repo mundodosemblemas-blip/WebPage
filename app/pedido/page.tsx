@@ -1,9 +1,12 @@
 "use client";
 
-// Find my order: look up by email or phone, then open one.
+// Find my order.
 //
-// The lookup returns a per-order token; opening an order carries that token in
-// the URL, so knowing an order code alone is never enough to read or change it.
+// With BOTH the email and the phone the orders open straight away. With only
+// one of them, the links are emailed to the address on the order instead — so
+// knowing someone's phone number is not enough to see their order. Opening an
+// order carries its per-order token in the URL; an order code alone is never
+// enough to read or change it.
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -12,8 +15,8 @@ import StoreHeader from "../components/StoreHeader";
 import { CV_PHONE_PLACEHOLDER } from "@/lib/phone";
 import {
   ORDER_STATUS_BADGE,
-  ORDER_STATUS_LABEL,
   formatCVE,
+  orderStatusLabel,
   orderCount,
   orderTotal,
   type Order,
@@ -28,6 +31,7 @@ function LookupScreen() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [results, setResults] = useState<Result[] | null>(null);
+  const [emailed, setEmailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -37,6 +41,8 @@ function LookupScreen() {
       if (!lookupEmail.trim() && !lookupPhone.trim()) return;
       setBusy(true);
       setError("");
+      setEmailed(false);
+      setResults(null);
       try {
         const res = await fetch("/api/orders/lookup", {
           method: "POST",
@@ -46,6 +52,10 @@ function LookupScreen() {
         const data = await res.json();
         if (!res.ok) {
           setError(data.error ?? "Não foi possível buscar o pedido.");
+          return;
+        }
+        if (data.mode === "emailed") {
+          setEmailed(true);
           return;
         }
         const found: Result[] = data.results ?? [];
@@ -94,7 +104,9 @@ function LookupScreen() {
 
         <div className="bg-surface-container-lowest rounded-xl tactile-shadow p-4 flex flex-col gap-4">
           <p className="font-body-md text-body-md text-on-surface-variant">
-            Escreva o e-mail <strong>ou</strong> o telefone que usou no pedido.
+            Escreva o e-mail <strong>e</strong> o telefone que usou no pedido
+            para o abrir já. Se só souber um deles, enviamos o link para o
+            e-mail do pedido.
           </p>
 
           <div className="flex flex-col gap-1.5">
@@ -140,6 +152,20 @@ function LookupScreen() {
           </button>
         </div>
 
+        {emailed && (
+          <div className="bg-primary-container/50 rounded-xl p-4 flex gap-3 items-start">
+            <span className="material-symbols-outlined text-primary">mark_email_read</span>
+            <div className="flex flex-col gap-1">
+              <div className="font-label-md text-label-md text-on-surface">Veja o seu e-mail</div>
+              <p className="font-body-md text-body-md text-on-surface-variant">
+                Se houver pedidos com esses dados, enviámos o link de cada um para
+                o e-mail usado no pedido. Pode demorar alguns minutos — veja também
+                a pasta de spam.
+              </p>
+            </div>
+          </div>
+        )}
+
         {results !== null && results.length === 0 && (
           <div className="bg-surface-container-lowest rounded-xl card-shadow p-4 flex flex-col gap-2">
             <div className="font-label-md text-label-md">
@@ -177,7 +203,7 @@ function LookupScreen() {
                         (ORDER_STATUS_BADGE[order.status] ?? "")
                       }
                     >
-                      {ORDER_STATUS_LABEL[order.status] ?? order.status}
+                      {orderStatusLabel(order)}
                     </span>
                   </div>
                   <div className="font-label-sm text-label-sm text-on-surface-variant">

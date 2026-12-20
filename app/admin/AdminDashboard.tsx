@@ -7,8 +7,9 @@ import ProductsPanel from "./ProductsPanel";
 import ClubsPanel from "./ClubsPanel";
 import CategoriesPanel from "./CategoriesPanel";
 import BatchesPanel from "./BatchesPanel";
+import SettingsPanel from "./SettingsPanel";
 
-type Tab = "orders" | "products" | "batches" | "categories" | "clubs";
+type Tab = "orders" | "products" | "batches" | "categories" | "clubs" | "settings";
 
 export default function AdminDashboard() {
   const [tab, setTab] = useState<Tab>("orders");
@@ -52,6 +53,7 @@ export default function AdminDashboard() {
               { id: "batches", label: "Pré-vendas", icon: "schedule" },
               { id: "categories", label: "Categorias", icon: "account_tree" },
               { id: "clubs", label: "Clubes", icon: "groups" },
+              { id: "settings", label: "Loja", icon: "storefront" },
             ] as { id: Tab; label: string; icon: string }[]
           ).map((t) => (
             <button
@@ -78,6 +80,7 @@ export default function AdminDashboard() {
         {tab === "batches" && <BatchesPanel />}
         {tab === "categories" && <CategoriesPanel />}
         {tab === "clubs" && <ClubsPanel />}
+        {tab === "settings" && <SettingsPanel />}
       </main>
     </div>
   );

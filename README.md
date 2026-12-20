@@ -22,19 +22,37 @@ mais clubes. O menu só mostra clubes e categorias com produtos ativos.
 
 Listagens ordenam (`?ordem=`) e paginam (`?pagina=`, 24 por página) no servidor.
 
-**Cliente:** loja → produto → `/carrinho` → `/finalizar` (contacto e envio) →
-e-mail de confirmação com link para `/pedido/<código>`.
+**Cliente:** loja → produto → `/carrinho` → `/finalizar` (contacto, ilha e
+entrega) → dados para a transferência no ecrã e por e-mail → `/pedido/<código>`,
+onde envia o comprovativo e segue o pedido.
 
 **Estados do pedido:**
 
 | Estado | O cliente pode editar? |
 | --- | --- |
-| `pending` (Pendente) | Sim — é o estado em que o pedido nasce |
+| `pending` (Pendente) | Sim, até enviar o comprovativo ou o pagamento ser marcado |
 | `confirmed` (Confirmado) | Não — só o admin |
-| `cancelled` (Cancelado) | Não |
+| `shipped` (Enviado / Pronto para levantar) | Não |
+| `delivered` (Entregue) | Não |
+| `cancelled` (Cancelado / Expirado) | Não |
 
-Confirmar um pedido em `/admin` é o que fecha a janela de edição do cliente.
-A regra é imposta na base de dados, não apenas na interface.
+O pagamento é seguido à parte (`paid_at`): uma pré-venda pode ser paga muito
+antes de seguir. As regras são impostas na base de dados, não só na interface.
+
+**Entrega e pagamento:** em `/admin` → Loja ficam os dados bancários (NIB,
+IBAN), o contacto e as opções de entrega por ilha (entrega ou levantamento,
+com preço; vazio = a combinar, 0 = grátis). Uma ilha sem opções aceita pedidos
+com portes a combinar; o admin define o valor no pedido. O preço dos portes
+vem sempre da base de dados, nunca do pedido do cliente.
+
+O **comprovativo** vai para um bucket privado (`payment-proofs`) por um link
+de envio de uso único; o admin vê-o por um link que expira em 5 minutos. Ao
+enviá-lo, o admin é avisado por e-mail, o pedido deixa de poder ser alterado
+pelo cliente e não expira. Apagar um pedido apaga também os comprovativos.
+
+**Consultar um pedido** (`/pedido`): com e-mail **e** telefone abre logo; só
+com um deles, os links são enviados para o e-mail do pedido (no máximo um
+e-mail por pedido a cada 10 minutos). A resposta é igual haja ou não pedidos.
 
 **Stock e pré-venda:** `products.stock_qty` é o que está disponível para venda
 (vazio = stock não controlado). Fazer um pedido reserva o stock de imediato;
@@ -54,8 +72,10 @@ cliente recebe um e-mail. Corre todos os dias via Vercel Cron
 entra um pedido novo ou se abre a lista de pedidos no admin.
 
 **Admin:** `/admin`, protegido por senha. Gere pedidos (confirmar, marcar como
-pago, prolongar prazo, reabrir, cancelar, apagar), produtos e stock,
-pré-vendas, categorias e clubes. As alterações aparecem na loja de imediato.
+pago, ver comprovativo, definir portes, marcar enviado e entregue, prolongar
+prazo, reabrir, cancelar, apagar), produtos e stock, pré-vendas, categorias,
+clubes e a loja (dados bancários, contacto, entregas). As alterações aparecem
+na loja de imediato.
 
 ## Configuração
 
@@ -69,9 +89,9 @@ pré-vendas, categorias e clubes. As alterações aparecem na loja de imediato.
      2. publicar o novo código;
      3. correr `migrations/002_lock_down_rls.sql` (fecha o acesso antigo).
      A ordem importa: o 002 corta o acesso de que o código antigo depende.
-     4. correr `003` a `007` por ordem (clubes e campos de produto, tipos
+     4. correr `003` a `008` por ordem (clubes e campos de produto, tipos
         normalizados, fotos no Storage, árvore de categorias, stock e
-        pré-vendas). São aditivas e
+        pré-vendas, entrega e pagamento). São aditivas e
         podem correr com o site no ar — mas sempre **antes** de publicar o
         código que precisa delas.
    - Fotos antigas em `/public`: `node scripts/migrate-public-images.mjs`

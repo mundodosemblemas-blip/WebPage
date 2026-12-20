@@ -7,6 +7,7 @@ import {
   verifyEditToken,
 } from "@/lib/db/orders";
 import { listProducts } from "@/lib/db/products";
+import { getSettingsSafe } from "@/lib/db/settings";
 import { refreshStorefront } from "@/lib/db/catalog-index";
 import { emailOrderAfterResponse } from "@/lib/email";
 import { insufficientStockResponse } from "@/lib/stock-errors";
@@ -29,11 +30,16 @@ export async function GET(request: Request, { params }: Ctx) {
     return NextResponse.json({ error: "Acesso negado." }, { status: 403 });
   }
 
-  const order = await findByCode(code);
+  const [order, settings] = await Promise.all([findByCode(code), getSettingsSafe()]);
   if (!order) {
     return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
   }
-  return NextResponse.json({ order });
+  // The order's owner also gets what they need to pay and collect it.
+  return NextResponse.json({
+    order,
+    bank: settings.bank,
+    pickupAddress: settings.contact.pickupAddress ?? null,
+  });
 }
 
 export async function PATCH(request: Request, { params }: Ctx) {
@@ -100,6 +106,17 @@ export async function PATCH(request: Request, { params }: Ctx) {
     if (err instanceof InsufficientStockError) {
       const name = byId.get(err.productId)?.name ?? snapshots.get(err.productId)?.name;
       return insufficientStockResponse(err, name);
+    }
+    if (err instanceof OrderLockedError && err.paying) {
+      return NextResponse.json(
+        {
+          error: "locked",
+          status: err.orderStatus,
+          message:
+            "Já recebemos o seu pagamento ou comprovativo, por isso o pedido já não pode ser alterado. Fale connosco para o mudar.",
+        },
+        { status: 409 }
+      );
     }
     if (err instanceof OrderLockedError) {
       const label = ORDER_STATUS_LABEL[err.orderStatus] ?? err.orderStatus;

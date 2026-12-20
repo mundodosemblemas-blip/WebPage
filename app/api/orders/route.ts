@@ -1,12 +1,19 @@
 import { NextResponse } from "next/server";
 import { refreshStorefront } from "@/lib/db/catalog-index";
-import { InsufficientStockError, createOrder, findOrders } from "@/lib/db/orders";
+import {
+  InsufficientStockError,
+  createOrder,
+  findOrders,
+  getEditToken,
+  type NewOrder,
+} from "@/lib/db/orders";
 import { listProducts } from "@/lib/db/products";
+import { listShippingOptions } from "@/lib/db/shipping";
 import { emailOrderAfterResponse } from "@/lib/email";
 import { expireOverdueOrders } from "@/lib/expire-orders";
 import { insufficientStockResponse } from "@/lib/stock-errors";
 import { isValidCVPhone } from "@/lib/phone";
-import type { OrderItem } from "@/lib/types";
+import { ISLANDS, type OrderItem } from "@/lib/types";
 
 // POST /api/orders — place an order.
 //
@@ -17,6 +24,11 @@ import type { OrderItem } from "@/lib/types";
 //
 // Stock is reserved by the database in the same transaction that inserts the
 // order; if a line cannot be filled the whole order is refused with a 409.
+//
+// Delivery: the island must be one of the nine, and if the admin has set up
+// options for it, one of those must be chosen (home delivery also needs an
+// address). The option's price is copied from the database, never from the
+// request. An island with no options gets "shipping to be agreed".
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -43,6 +55,11 @@ export async function POST(request: Request) {
       { error: "Número inválido. Use um número de Cabo Verde (7 dígitos)." },
       { status: 400 }
     );
+  }
+
+  const shipping = await resolveShipping(body);
+  if ("error" in shipping) {
+    return NextResponse.json({ error: shipping.error }, { status: 400 });
   }
 
   const lines = Array.isArray(body.items) ? (body.items as IncomingLine[]) : [];
@@ -91,10 +108,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const order = await createOrder({ email, phone, name, club, items });
+    const order = await createOrder({ email, phone, name, club, items, shipping: shipping.value });
     emailOrderAfterResponse(order, "created");
     refreshStorefront(); // stock moved
-    return NextResponse.json({ order }, { status: 201 });
+    // The buyer gets their own order's key straight away, so the confirmation
+    // screen can link to the order page (bank details, proof upload).
+    const token = await getEditToken(order.code);
+    return NextResponse.json({ order, token }, { status: 201 });
   } catch (err) {
     if (err instanceof InsufficientStockError) {
       return insufficientStockResponse(err, byId.get(err.productId)?.name);
@@ -105,4 +125,38 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+}
+
+async function resolveShipping(
+  body: Record<string, unknown>
+): Promise<{ value: NewOrder["shipping"] } | { error: string }> {
+  const island = String(body.island ?? "").trim();
+  if (!(ISLANDS as readonly string[]).includes(island)) {
+    return { error: "Escolha a ilha para onde vai o pedido." };
+  }
+  const address = String(body.address ?? "").trim().slice(0, 500) || null;
+  const notes = String(body.notes ?? "").trim().slice(0, 500) || null;
+
+  const options = (await listShippingOptions({ activeOnly: true })).filter((o) => o.island === island);
+  if (options.length === 0) {
+    // No options set up for this island yet: the admin agrees the price later.
+    return { value: { island, optionId: null, method: null, label: null, price: null, address, notes } };
+  }
+
+  const option = options.find((o) => o.id === String(body.shippingOptionId ?? ""));
+  if (!option) return { error: "Escolha como quer receber o pedido." };
+  if (option.method === "delivery" && !address) {
+    return { error: "Indique a morada de entrega." };
+  }
+  return {
+    value: {
+      island,
+      optionId: option.id,
+      method: option.method,
+      label: option.label,
+      price: option.price,
+      address,
+      notes,
+    },
+  };
 }

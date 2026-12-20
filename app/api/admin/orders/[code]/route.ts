@@ -8,15 +8,18 @@ import {
   findByCode,
   setOrderPaid,
   setOrderStatus,
+  setShippingPrice,
 } from "@/lib/db/orders";
 import { emailOrderAfterResponse } from "@/lib/email";
+import { removeOrderProofs } from "@/lib/payment-proofs";
 import { insufficientStockResponse } from "@/lib/stock-errors";
 import { ORDER_STATUSES, type Order, type OrderStatus } from "@/lib/types";
 
 // PATCH  /api/admin/orders/<code>  one of:
-//          { status }            confirm, reopen or cancel
-//          { paid: true|false }  record (or undo) that the transfer arrived
+//          { status }              confirm, ship, deliver, reopen or cancel
+//          { paid: true|false }    record (or undo) that the transfer arrived
 //          { extendPayment: true } a fresh payment window from now
+//          { shippingPrice }       set what shipping costs (null = to be agreed)
 // DELETE /api/admin/orders/<code>  remove it entirely
 //
 // Confirming is what closes the customer edit window. Cancelling or deleting
@@ -40,7 +43,16 @@ export async function PATCH(request: Request, { params }: Ctx) {
   try {
     let order: Order | null;
     if (typeof body.paid === "boolean") {
+      const before = await findByCode(code);
       order = await setOrderPaid(code, body.paid);
+      if (order && body.paid && !before?.paidAt) emailOrderAfterResponse(order, "paid");
+    } else if ("shippingPrice" in body) {
+      const raw = body.shippingPrice;
+      const price = raw === null || raw === "" ? null : Math.round(Number(raw));
+      if (price !== null && (!Number.isFinite(price) || price < 0)) {
+        return NextResponse.json({ error: "Valor dos portes inválido." }, { status: 400 });
+      }
+      order = await setShippingPrice(code, price);
     } else if (body.extendPayment === true) {
       order = await extendPaymentDeadline(code);
     } else {
@@ -50,12 +62,10 @@ export async function PATCH(request: Request, { params }: Ctx) {
       }
       const before = await findByCode(code);
       order = await setOrderStatus(code, status as OrderStatus);
-      // Tell the customer their order is now locked (or closed). Reopening an
-      // order back to pending sends nothing, as before.
+      // Tell the customer what changed. Reopening an order back to pending
+      // sends nothing, as before.
       if (order && before?.status !== order.status) {
-        if (order.status === "confirmed" || order.status === "cancelled") {
-          emailOrderAfterResponse(order, order.status);
-        }
+        if (order.status !== "pending") emailOrderAfterResponse(order, order.status);
         refreshStorefront(); // stock may have moved
       }
     }
@@ -90,6 +100,7 @@ export async function DELETE(_request: Request, { params }: Ctx) {
       return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
     }
     refreshStorefront(); // its stock is back on sale
+    await removeOrderProofs(code); // a proof can show bank details
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[api/admin/orders/code] delete failed", err);

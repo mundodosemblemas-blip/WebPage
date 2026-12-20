@@ -10,16 +10,19 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import PaymentInstructions from "../../components/PaymentInstructions";
+import ProofUpload from "../../components/ProofUpload";
 import StoreHeader from "../../components/StoreHeader";
 import { availabilityOf, maxOrderQty } from "@/lib/catalog";
 import {
   FALLBACK_IMAGE,
   ORDER_STATUS_BADGE,
-  ORDER_STATUS_LABEL,
   formatCVE,
   formatDateTime,
   isAwaitingPayment,
   isCustomerEditable,
+  orderStatusLabel,
+  type BankDetails,
   type OpenBatch,
   type Order,
   type OrderItem,
@@ -55,6 +58,8 @@ function Editor({
   const [saved, setSaved] = useState(false);
   const [adding, setAdding] = useState(false);
   const [stockIssue, setStockIssue] = useState<{ productId: string; available: number; message: string } | null>(null);
+  const [bank, setBank] = useState<BankDetails>({});
+  const [pickupAddress, setPickupAddress] = useState<string | null>(null);
 
   const applyOrder = useCallback((o: Order) => {
     setOrder(o);
@@ -83,6 +88,8 @@ function Editor({
           return;
         }
         applyOrder(data.order);
+        setBank(data.bank ?? {});
+        setPickupAddress(data.pickupAddress ?? null);
       })
       .catch(() => alive && setLoadError("Falha de ligação. Tente novamente."))
       .finally(() => alive && setLoading(false));
@@ -233,7 +240,10 @@ function Editor({
   }
 
   const editable = isCustomerEditable(order);
-  const statusLabel = ORDER_STATUS_LABEL[order.status] ?? order.status;
+  const statusLabel = orderStatusLabel(order);
+  const pickup = order.shippingMethod === "pickup";
+  const shippingKnown = order.shippingPrice !== null && order.shippingPrice !== undefined;
+  const grandTotal = total + (order.shippingPrice ?? 0);
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-surface text-on-surface pb-40">
@@ -252,9 +262,16 @@ function Editor({
           </span>
           <p className="font-body-md text-body-md text-on-surface-variant flex-1">
             {order.status === "pending" &&
-              "Ainda pode alterar este pedido. Assim que o confirmarmos, deixa de ser possível editá-lo aqui."}
+              (editable
+                ? "Ainda pode alterar este pedido até nos enviar o pagamento."
+                : "Recebemos o seu pagamento ou comprovativo, por isso o pedido já não pode ser alterado aqui. Fale connosco para qualquer mudança.")}
             {order.status === "confirmed" &&
               "Este pedido foi confirmado e já não pode ser alterado online. Fale connosco para qualquer mudança."}
+            {order.status === "shipped" &&
+              (pickup
+                ? "O seu pedido está pronto para levantar."
+                : "O seu pedido já seguiu para " + (order.island ?? "a sua ilha") + ".")}
+            {order.status === "delivered" && "O seu pedido foi entregue. Obrigado!"}
             {order.status === "cancelled" &&
               (order.cancelReason === "expired"
                 ? "Este pedido foi cancelado porque o pagamento não chegou dentro do prazo, e os produtos voltaram a ficar disponíveis. Se já pagou, fale connosco."
@@ -262,23 +279,43 @@ function Editor({
           </p>
         </div>
 
+        {order.status !== "cancelled" && <Progress order={order} />}
+
         {order.paidAt ? (
           <div className="bg-primary-container text-on-primary-container rounded-xl px-4 py-3 font-label-md text-label-md flex items-center gap-2">
             <span className="material-symbols-outlined text-[20px]">paid</span>
             Pagamento recebido em {formatDateTime(order.paidAt)}. Obrigado!
           </div>
         ) : (
-          isAwaitingPayment(order) &&
-          order.paymentDueAt && (
-            <div className="bg-secondary-fixed/50 border border-secondary-fixed-dim/60 rounded-xl p-4 flex gap-3 items-start">
-              <span className="material-symbols-outlined text-secondary">payments</span>
-              <p className="font-body-md text-body-md text-on-surface">
-                Os produtos estão reservados para si. Pague por transferência
-                bancária até <strong>{formatDateTime(order.paymentDueAt)}</strong>;
-                sem pagamento até lá, o pedido é cancelado automaticamente.
-              </p>
-            </div>
+          isAwaitingPayment(order) && (
+            <>
+              {!order.proofUploadedAt && <PaymentInstructions order={order} bank={bank} />}
+              <ProofUpload order={order} token={token} onUploaded={applyOrder} />
+            </>
           )
+        )}
+
+        {/* Delivery */}
+        {(order.island || order.shippingLabel) && (
+          <section className="bg-surface-container-lowest rounded-xl card-shadow p-4 flex gap-3 items-start">
+            <span className="material-symbols-outlined text-primary">
+              {pickup ? "storefront" : "local_shipping"}
+            </span>
+            <div className="flex-1 min-w-0 font-body-md text-body-md">
+              <div className="font-label-md text-label-md text-on-surface">
+                {[order.shippingLabel, order.island].filter(Boolean).join(" — ")}
+              </div>
+              {order.address && (
+                <p className="text-on-surface-variant whitespace-pre-line">{order.address}</p>
+              )}
+              {pickup && pickupAddress && (
+                <p className="text-on-surface-variant">Levantamento: {pickupAddress}</p>
+              )}
+              {order.notes && (
+                <p className="text-on-surface-variant whitespace-pre-line mt-1">Notas: {order.notes}</p>
+              )}
+            </div>
+          </section>
         )}
 
         {saved && (
@@ -454,10 +491,15 @@ function Editor({
           <div className="flex items-center justify-between gap-4">
             <div className="flex flex-col">
               <span className="font-label-sm text-label-sm text-on-surface-variant">
-                Total · {count} {count === 1 ? "item" : "itens"}
+                Total · {count} {count === 1 ? "item" : "itens"} ·{" "}
+                {shippingKnown
+                  ? order.shippingPrice === 0
+                    ? "portes grátis"
+                    : "portes " + formatCVE(order.shippingPrice as number)
+                  : "portes a combinar"}
               </span>
               <span className="font-headline-md text-headline-md text-primary">
-                {formatCVE(total)}
+                {formatCVE(grandTotal)}
               </span>
             </div>
             {editable && (
@@ -484,6 +526,51 @@ function Editor({
         </div>
       </div>
     </div>
+  );
+}
+
+// Recebido → Pago → Enviado (or Pronto para levantar) → Entregue.
+function Progress({ order }: { order: Order }) {
+  const pickup = order.shippingMethod === "pickup";
+  const steps = [
+    { label: "Recebido", done: true },
+    { label: "Pago", done: Boolean(order.paidAt) },
+    {
+      label: pickup ? "Pronto a levantar" : "Enviado",
+      done: order.status === "shipped" || order.status === "delivered",
+    },
+    { label: "Entregue", done: order.status === "delivered" },
+  ];
+  return (
+    <ol className="flex items-start" aria-label="Progresso do pedido">
+      {steps.map((step, i) => (
+        <li key={step.label} className="flex-1 flex flex-col items-center gap-1 relative">
+          {i > 0 && (
+            <span
+              aria-hidden
+              className={
+                "absolute top-3 right-1/2 w-full h-0.5 " + (step.done ? "bg-primary" : "bg-outline-variant")
+              }
+            />
+          )}
+          <span
+            className={
+              "relative w-6 h-6 rounded-full grid place-items-center " +
+              (step.done ? "bg-primary text-on-primary" : "bg-surface-container-high text-outline")
+            }
+          >
+            <span className="material-symbols-outlined text-[16px]">{step.done ? "check" : "radio_button_unchecked"}</span>
+          </span>
+          <span
+            className={
+              "font-label-sm text-label-sm text-center " + (step.done ? "text-on-surface" : "text-on-surface-variant")
+            }
+          >
+            {step.label}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

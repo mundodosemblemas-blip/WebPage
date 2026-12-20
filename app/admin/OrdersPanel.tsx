@@ -6,6 +6,7 @@
 // is cancelled automatically and its stock released.
 
 import { useCallback, useEffect, useState } from "react";
+import { normalizeCVPhone } from "@/lib/phone";
 import {
   ORDER_STATUSES,
   ORDER_STATUS_BADGE,
@@ -15,6 +16,8 @@ import {
   formatDateTime as formatDate,
   isAwaitingPayment,
   orderCount,
+  orderStatusLabel,
+  orderSubtotal,
   orderTotal,
   type Order,
   type OrderStatus,
@@ -72,6 +75,37 @@ export default function OrdersPanel() {
       : "Desmarcar o pagamento do pedido " + o.code + "? Volta a contar o prazo de pagamento.";
     if (!confirm(question)) return;
     await patch(o.code, { paid });
+  }
+
+  // The proof lives in a private bucket: ask for a link that works for a few
+  // minutes and open it.
+  async function viewProof(o: Order) {
+    // Opened before the request so the browser does not treat it as a pop-up.
+    const win = window.open("", "_blank");
+    try {
+      const res = await fetch("/api/admin/orders/" + o.code + "/proof");
+      const data = await res.json();
+      if (!res.ok) {
+        win?.close();
+        alert(data.error ?? "Não foi possível abrir o comprovativo.");
+        return;
+      }
+      if (win) win.location.href = data.url;
+      else window.location.href = data.url;
+    } catch {
+      win?.close();
+      alert("Falha de ligação.");
+    }
+  }
+
+  async function editShipping(o: Order) {
+    const current = o.shippingPrice === null || o.shippingPrice === undefined ? "" : String(o.shippingPrice);
+    const value = prompt(
+      "Portes para " + (o.island ?? "este pedido") + " (CVE). Deixe vazio para \"a combinar\".",
+      current
+    );
+    if (value === null) return;
+    await patch(o.code, { shippingPrice: value.trim() === "" ? null : value.trim() });
   }
 
   async function extend(o: Order) {
@@ -216,11 +250,14 @@ export default function OrdersPanel() {
                         (ORDER_STATUS_BADGE[o.status] ?? "")
                       }
                     >
-                      {o.status === "cancelled" && o.cancelReason === "expired"
-                        ? "Expirado"
-                        : ORDER_STATUS_LABEL[o.status] ?? o.status}
+                      {orderStatusLabel(o)}
                     </span>
                     <PaymentChip order={o} />
+                    {o.proofUploadedAt && !o.paidAt && (
+                      <span className="px-2 py-0.5 rounded-full font-label-sm text-[10px] uppercase tracking-wide bg-secondary-container text-on-secondary-container">
+                        comprovativo
+                      </span>
+                    )}
                     <span className="font-label-sm text-label-sm text-on-surface-variant">
                       {formatDate(o.createdAt)}
                     </span>
@@ -274,6 +311,63 @@ export default function OrdersPanel() {
                         </span>
                       </div>
                     ))}
+                    <div className="flex items-center justify-between font-body-md text-body-md pt-1 border-t border-outline-variant/30">
+                      <span className="text-on-surface-variant">Produtos</span>
+                      <span className="text-on-surface-variant">{formatCVE(orderSubtotal(o))}</span>
+                    </div>
+                    <div className="flex items-center justify-between font-body-md text-body-md">
+                      <button
+                        onClick={() => editShipping(o)}
+                        disabled={busy}
+                        className="text-primary hover:underline flex items-center gap-1"
+                        title="Alterar portes"
+                      >
+                        Portes
+                        <span className="material-symbols-outlined text-[16px]">edit</span>
+                      </button>
+                      <span className={o.shippingPrice == null ? "text-tertiary" : "text-on-surface-variant"}>
+                        {o.shippingPrice == null ? "a combinar" : formatCVE(o.shippingPrice)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between font-body-md text-body-md font-semibold">
+                      <span className="text-on-surface">Total</span>
+                      <span className="text-on-surface">{formatCVE(orderTotal(o))}</span>
+                    </div>
+                  </div>
+
+                  {(o.island || o.address || o.notes) && (
+                    <div className="mt-2 bg-surface-container-low rounded-lg p-3 font-body-md text-body-md flex flex-col gap-0.5">
+                      <div className="flex items-center gap-1.5 font-label-md text-label-md text-on-surface">
+                        <span className="material-symbols-outlined text-[18px]">
+                          {o.shippingMethod === "pickup" ? "storefront" : "local_shipping"}
+                        </span>
+                        {[o.shippingLabel ?? "Entrega a combinar", o.island].filter(Boolean).join(" — ")}
+                      </div>
+                      {o.address && <p className="text-on-surface whitespace-pre-line">{o.address}</p>}
+                      {o.notes && <p className="text-on-surface-variant whitespace-pre-line">Notas: {o.notes}</p>}
+                    </div>
+                  )}
+
+                  <div className="mt-2 flex flex-wrap gap-3 font-label-md text-label-md">
+                    <a
+                      href={"https://wa.me/238" + normalizeCVPhone(o.phone)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-1 text-primary hover:underline"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">chat</span>
+                      WhatsApp
+                    </a>
+                    <a href={"mailto:" + o.email} className="flex items-center gap-1 text-primary hover:underline">
+                      <span className="material-symbols-outlined text-[18px]">mail</span>
+                      E-mail
+                    </a>
+                    {o.proofUploadedAt && (
+                      <button onClick={() => viewProof(o)} className="flex items-center gap-1 text-primary hover:underline">
+                        <span className="material-symbols-outlined text-[18px]">receipt</span>
+                        Ver comprovativo
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-2 mt-3">
@@ -305,7 +399,29 @@ export default function OrdersPanel() {
                         Prolongar prazo
                       </button>
                     )}
-                    {o.status !== "confirmed" && (
+                    {(o.status === "pending" || o.status === "confirmed") && (
+                      <button
+                        onClick={() => changeStatus(o.code, "shipped")}
+                        disabled={busy}
+                        className="flex items-center gap-1 bg-primary text-on-primary font-label-md text-label-md px-3 py-2 rounded-xl disabled:opacity-50 active:scale-95 transition-transform"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">
+                          {o.shippingMethod === "pickup" ? "storefront" : "local_shipping"}
+                        </span>
+                        {o.shippingMethod === "pickup" ? "Pronto para levantar" : "Marcar enviado"}
+                      </button>
+                    )}
+                    {o.status === "shipped" && (
+                      <button
+                        onClick={() => changeStatus(o.code, "delivered")}
+                        disabled={busy}
+                        className="flex items-center gap-1 bg-primary text-on-primary font-label-md text-label-md px-3 py-2 rounded-xl disabled:opacity-50 active:scale-95 transition-transform"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">done_all</span>
+                        Marcar entregue
+                      </button>
+                    )}
+                    {o.status === "pending" && (
                       <button
                         onClick={() => changeStatus(o.code, "confirmed")}
                         disabled={busy}

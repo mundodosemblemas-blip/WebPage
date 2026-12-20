@@ -38,14 +38,22 @@ cancelar, apagar) e o catálogo de produtos.
      2. publicar o novo código;
      3. correr `migrations/002_lock_down_rls.sql` (fecha o acesso antigo).
      A ordem importa: o 002 corta o acesso de que o código antigo depende.
+     4. correr `003` a `005` por ordem (clubes e campos de produto, tipos
+        normalizados, fotos no Storage). São aditivas e podem correr com o
+        site no ar.
+   - Fotos antigas em `/public`: `node scripts/migrate-public-images.mjs`
+     mostra o plano; `--apply` move-as para o Storage.
 4. `npm run dev`
 
 ## Segurança
 
 O browser não fala diretamente com a base de dados. A chave anónima só consegue
-ler produtos ativos; tudo o resto (pedidos incluídos) passa por rotas em
-`app/api/` que correm com a chave de serviço. A sessão de admin é um cookie
+ler a lista de clubes ativos; tudo o resto (produtos e pedidos incluídos) passa
+pelo servidor, que usa a chave de serviço. A sessão de admin é um cookie
 httpOnly assinado com o `ADMIN_PASSWORD`, verificado em cada rota de admin.
+
+Os e-mails de pedido são enviados pelas próprias rotas que alteram o pedido,
+depois de responderem — não existe nenhuma rota pública para enviar e-mails.
 
 ## Estrutura
 

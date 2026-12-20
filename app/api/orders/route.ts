@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createOrder, findOrders } from "@/lib/db/orders";
 import { listProducts } from "@/lib/db/products";
+import { emailOrderAfterResponse } from "@/lib/email";
 import { isValidCVPhone } from "@/lib/phone";
 import type { OrderItem } from "@/lib/types";
 
@@ -81,6 +82,7 @@ export async function POST(request: Request) {
 
   try {
     const order = await createOrder({ email, phone, name, club, items });
+    emailOrderAfterResponse(order, "created");
     return NextResponse.json({ order }, { status: 201 });
   } catch (err) {
     console.error("[api/orders] create failed", err);

@@ -70,19 +70,29 @@ export async function findByCode(code: string): Promise<Order | null> {
 
 // Look up orders by email OR phone — either identifier is enough. At least one
 // of the two must be non-empty.
+//
+// Each identifier is its own .eq() query, merged here. Never build a PostgREST
+// .or() filter string from these values: they come straight from the request,
+// and a crafted "email" containing commas could add filter clauses of its own
+// and return every order in the table.
 export async function findOrders(email: string, phone: string): Promise<Order[]> {
   const e = norm(email);
   const p = normalizeCVPhone(phone);
   if (!e && !p) return [];
 
-  let query = supabaseAdmin().from(TABLE).select();
-  if (e && p) query = query.or("email_key.eq." + e + ",phone_key.eq." + p);
-  else if (e) query = query.eq("email_key", e);
-  else query = query.eq("phone_key", p);
+  const queries = [];
+  if (e) queries.push(supabaseAdmin().from(TABLE).select().eq("email_key", e));
+  if (p) queries.push(supabaseAdmin().from(TABLE).select().eq("phone_key", p));
 
-  const { data, error } = await query.order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data as OrderRow[]).map(rowToOrder);
+  const byCode = new Map<string, OrderRow>();
+  for (const { data, error } of await Promise.all(queries)) {
+    if (error) throw error;
+    for (const row of data as OrderRow[]) byCode.set(row.code, row);
+  }
+
+  return Array.from(byCode.values())
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map(rowToOrder);
 }
 
 // Admin: every order, newest first, optionally filtered by status.

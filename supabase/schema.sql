@@ -2,11 +2,12 @@
 -- Run this once on a NEW Supabase project (Dashboard -> SQL Editor -> New query).
 -- For an existing database created from an earlier version, run the files in
 -- supabase/migrations/ instead — this file is the end state, not an upgrade.
+-- It matches migrations 001–005 applied in order; keep the two in step.
 --
--- Access model: the browser (anon role) may read active products and nothing
--- else. Every write, and every read of an order, goes through a Next.js route
--- handler using SUPABASE_SERVICE_ROLE_KEY, which bypasses RLS and never leaves
--- the server.
+-- Access model: the browser (anon role) can read nothing but the active club
+-- list. Every write, and every read of products and orders, goes through a
+-- Next.js route handler or server component using SUPABASE_SERVICE_ROLE_KEY,
+-- which bypasses RLS and never leaves the server.
 
 create extension if not exists "pgcrypto"; -- for gen_random_uuid()
 
@@ -44,24 +45,69 @@ alter table public.orders enable row level security;
 -- writes happen server-side under the service-role key, which bypasses RLS.
 
 -- ===========================================================================
--- PRODUCTS — the catalog shown in the storefront.
--- Managed from /admin so items can be added, edited or hidden without a deploy.
+-- CLUBS — the club types (Desbravadores, Aventureiros, Embaixadores).
+-- Products point at one; customers browse the catalog by club.
 -- ===========================================================================
-create table if not exists public.products (
+create table if not exists public.clubs (
   id          text primary key default gen_random_uuid()::text,
   name        text not null,
-  slug        text,                          -- URL segment for /produtos/<slug>
-  description text,                          -- shown on the product detail page
-  type        text not null default 'pin',   -- pin | emblema | cinto | insignia | outro
-  price       integer not null default 0,    -- whole CVE (Cape Verdean escudo)
-  image       text,                          -- path under /public or full URL
-  active      boolean not null default true, -- hide from the storefront without deleting
+  slug        text,                          -- URL segment for filtering
+  active      boolean not null default true,
   sort_order  integer not null default 0,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
 
+create unique index if not exists clubs_slug_key
+  on public.clubs (slug) where slug is not null;
+create index if not exists clubs_active_idx on public.clubs (active, sort_order);
+
+alter table public.clubs enable row level security;
+
+drop policy if exists "anon can read active clubs" on public.clubs;
+create policy "anon can read active clubs"
+  on public.clubs for select to anon
+  using (active = true);
+
+insert into public.clubs (name, slug, sort_order) values
+  ('Desbravadores', 'desbravadores', 1),
+  ('Aventureiros',  'aventureiros',  2),
+  ('Embaixadores',  'embaixadores',  3)
+on conflict do nothing;
+
+-- ===========================================================================
+-- PRODUCTS — the catalog shown in the storefront.
+-- Managed from /admin so items can be added, edited or hidden without a deploy.
+-- ===========================================================================
+create table if not exists public.products (
+  id           text primary key default gen_random_uuid()::text,
+  name         text not null,
+  slug         text,                          -- URL segment for /produtos/<slug>
+  description  text,                          -- shown on the product detail page
+  type         text not null default 'pin'
+                 check (type in ('pin', 'emblema', 'cinto', 'insignia', 'outro')),
+  price        integer not null default 0,    -- whole CVE (Cape Verdean escudo)
+  image        text,                          -- MAIN photo: Storage URL, /public path or full URL
+  club_id      text references public.clubs (id) on delete set null,
+  size         text,                          -- e.g. "25 mm" (public)
+  finish       text,                          -- e.g. "Soft enamel, gold" (public)
+  -- ADMIN ONLY. Never selected by the public queries in lib/db/products.ts.
+  cost_usd_50  numeric(10, 2),                -- supplier unit cost at 50 pcs, USD
+  cost_usd_100 numeric(10, 2),                -- supplier unit cost at 100 pcs, USD
+  pkg_weight_g integer,                       -- packed weight, grams
+  active       boolean not null default true, -- hide from the storefront without deleting
+  sort_order   integer not null default 0,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  constraint products_costs_non_negative check (
+    (cost_usd_50  is null or cost_usd_50  >= 0) and
+    (cost_usd_100 is null or cost_usd_100 >= 0) and
+    (pkg_weight_g is null or pkg_weight_g >= 0)
+  )
+);
+
 create index if not exists products_active_idx on public.products (active, sort_order);
+create index if not exists products_club_idx   on public.products (club_id);
 create unique index if not exists products_slug_key
   on public.products (slug) where slug is not null;
 
@@ -76,10 +122,42 @@ insert into public.products (id, name, slug, type, price, image, sort_order) val
 on conflict (id) do nothing;
 
 alter table public.products enable row level security;
+-- Deliberately no anon policy: the row includes supplier costs, and the app
+-- reads the catalog server-side only. If the browser ever needs to query it
+-- directly, expose the public columns through a view rather than the table.
 
--- The catalog is public, but only the products actually on sale. Writes are
--- admin-only and go through a server route under the service-role key.
-drop policy if exists "anon can read active products" on public.products;
-create policy "anon can read active products"
-  on public.products for select to anon
-  using (active = true);
+-- ===========================================================================
+-- PRODUCT IMAGES — extra gallery photos, in display order (main photo excluded).
+-- ===========================================================================
+create table if not exists public.product_images (
+  id          uuid primary key default gen_random_uuid(),
+  -- Deleting a product removes its gallery rows. The files themselves are
+  -- removed from Storage by the app (lib/storage-images.ts).
+  product_id  text not null references public.products (id) on delete cascade,
+  url         text not null,
+  sort_order  integer not null default 0,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists product_images_product_idx
+  on public.product_images (product_id, sort_order);
+
+alter table public.product_images enable row level security;
+-- Deliberately no policies: server-only, like every other table.
+
+-- ===========================================================================
+-- STORAGE — uploaded product photos (public read, server-issued uploads only).
+-- 5 MB per file; photos are resized to ~1600px WebP in the browser first.
+-- ===========================================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'product-images',
+  'product-images',
+  true,
+  5242880,
+  array['image/webp', 'image/jpeg', 'image/png']
+)
+on conflict (id) do update
+  set public             = excluded.public,
+      file_size_limit    = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;

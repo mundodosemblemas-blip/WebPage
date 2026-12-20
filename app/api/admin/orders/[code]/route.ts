@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin-auth";
 import { deleteOrder, findByCode, setOrderStatus } from "@/lib/db/orders";
+import { emailOrderAfterResponse } from "@/lib/email";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/types";
 
 // PATCH  /api/admin/orders/<code>  { status } — confirm or cancel an order
@@ -33,6 +34,11 @@ export async function PATCH(request: Request, { params }: Ctx) {
     const order = await setOrderStatus(code, status as OrderStatus);
     if (!order) {
       return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
+    }
+    // Tell the customer their order is now locked (or closed). Reopening an
+    // order back to pending sends nothing, as before.
+    if (order.status === "confirmed" || order.status === "cancelled") {
+      emailOrderAfterResponse(order, order.status);
     }
     return NextResponse.json({ order });
   } catch (err) {

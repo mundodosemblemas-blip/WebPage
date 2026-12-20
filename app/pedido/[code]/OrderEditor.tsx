@@ -11,7 +11,6 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import StoreHeader from "../../components/StoreHeader";
-import { notifyOrder } from "@/lib/notify";
 import {
   FALLBACK_IMAGE,
   ORDER_STATUS_BADGE,
@@ -156,7 +155,6 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
       }
 
       applyOrder(data.order);
-      notifyOrder(code, "updated");
       setSaved(true);
       setAdding(false);
     } catch {

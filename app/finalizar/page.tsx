@@ -11,7 +11,6 @@ import { useRouter } from "next/navigation";
 import StoreHeader from "../components/StoreHeader";
 import { useCart } from "@/lib/cart";
 import { CV_PHONE_PLACEHOLDER, isValidCVPhone } from "@/lib/phone";
-import { notifyOrder } from "@/lib/notify";
 import { FALLBACK_IMAGE, formatCVE, type Order } from "@/lib/types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -78,7 +77,6 @@ export default function FinalizarPage() {
         return;
       }
 
-      notifyOrder(data.order.code, "created");
       setPlaced(data.order);
       clear();
     } catch (err) {

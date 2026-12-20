@@ -6,6 +6,7 @@ import {
   verifyEditToken,
 } from "@/lib/db/orders";
 import { listProducts } from "@/lib/db/products";
+import { emailOrderAfterResponse } from "@/lib/email";
 import { ORDER_STATUS_LABEL, type OrderItem } from "@/lib/types";
 
 // GET   /api/orders/<code>?token=... — read one order
@@ -89,6 +90,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
     if (!order) {
       return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
     }
+    emailOrderAfterResponse(order, "updated");
     return NextResponse.json({ order });
   } catch (err) {
     if (err instanceof OrderLockedError) {

@@ -4,7 +4,6 @@
 // edit window, so it is the primary control here.
 
 import { useCallback, useEffect, useState } from "react";
-import { notifyOrder } from "@/lib/notify";
 import {
   ORDER_STATUSES,
   ORDER_STATUS_BADGE,
@@ -63,8 +62,8 @@ export default function OrdersPanel() {
     load(filter);
   }, [filter, load]);
 
-  // Confirming or cancelling emails the customer, so they learn the order is
-  // now locked without having to check the site.
+  // Confirming or cancelling emails the customer (sent by the API route), so
+  // they learn the order is now locked without having to check the site.
   async function changeStatus(code: string, status: OrderStatus) {
     const label = (ORDER_STATUS_LABEL[status] ?? status).toLowerCase();
     if (!confirm("Marcar o pedido " + code + " como " + label + "?")) return;
@@ -84,9 +83,6 @@ export default function OrdersPanel() {
       setOrders((list) =>
         list.map((o) => (o.code === code ? (data.order as Order) : o))
       );
-      if (status === "confirmed" || status === "cancelled") {
-        notifyOrder(code, status);
-      }
     } catch {
       alert("Falha de ligação.");
     } finally {

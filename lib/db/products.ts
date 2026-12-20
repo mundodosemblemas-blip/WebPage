@@ -155,17 +155,23 @@ export async function findProduct(slugOrId: string): Promise<ProductDetail | nul
   const key = slugOrId.trim();
   if (!key) return null;
 
-  const { data, error } = await supabaseAdmin()
-    .from(TABLE)
-    .select(DETAIL_COLUMNS)
-    .or("slug.eq." + key + ",id.eq." + key)
-    .limit(1)
-    .maybeSingle();
+  // Two exact-match lookups rather than an .or() filter string, because the key
+  // comes from the URL and must never be able to inject filter clauses.
+  for (const column of ["slug", "id"]) {
+    const { data, error } = await supabaseAdmin()
+      .from(TABLE)
+      .select(DETAIL_COLUMNS)
+      .eq(column, key)
+      .limit(1)
+      .maybeSingle();
 
-  if (error) throw error;
-  if (!data) return null;
-  const row = data as unknown as DetailRow;
-  return { ...rowToProduct(row), gallery: toGallery(row.product_images) };
+    if (error) throw error;
+    if (data) {
+      const row = data as unknown as DetailRow;
+      return { ...rowToProduct(row), gallery: toGallery(row.product_images) };
+    }
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------

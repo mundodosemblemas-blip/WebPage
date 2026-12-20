@@ -4,7 +4,9 @@ import "server-only";
 // fail-soft: callers get { ok } and this never throws, so a mail outage can
 // never break an order.
 
+import { after } from "next/server";
 import nodemailer from "nodemailer";
+import { getEditToken } from "./db/orders";
 import { SITE_URL } from "./site";
 import { formatCVE, orderCount, orderTotal, type Order } from "./types";
 
@@ -153,6 +155,21 @@ function buildContent(order: Order, event: OrderEvent, token: string | null) {
     "</div>";
 
   return { subject, text, html };
+}
+
+// Queue the email for an order change, to go out once the response has been
+// sent. Called only from the route handlers that made the change, so emails
+// can never be triggered from outside — there is no public "send email" route.
+export function emailOrderAfterResponse(order: Order, event: OrderEvent): void {
+  after(async () => {
+    try {
+      // The token turns the email into a one-click way back into the order.
+      const token = await getEditToken(order.code);
+      await sendOrderEmail(order, event, token);
+    } catch (err) {
+      console.error("[email] could not queue order email", err);
+    }
+  });
 }
 
 // Sends to the customer (order.email) with a copy bcc'd to the admin.

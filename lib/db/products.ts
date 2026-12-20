@@ -9,25 +9,32 @@ import "server-only";
 // supplier costs cannot reach a page that is sent to the browser even by
 // accident. Keep it that way when adding fields.
 
+import { removeUnreferencedImages } from "../storage-images";
 import { supabaseAdmin } from "../supabase-admin";
 import {
   normalizeProductType,
   slugify,
   type AdminProduct,
   type Product,
+  type ProductDetail,
   type ProductType,
 } from "../types";
 
 const TABLE = "products";
+const IMAGES_TABLE = "product_images";
 
 // Joined so the product page can show the club name without a second query.
 const CLUB_JOIN = "clubs ( id, name, slug )";
+const GALLERY_JOIN = "product_images ( url, sort_order )";
 
 const PUBLIC_COLUMNS =
   "id, name, slug, description, type, price, image, size, finish, club_id, active, sort_order, created_at, updated_at, " +
   CLUB_JOIN;
 
-const ADMIN_COLUMNS = "*, " + CLUB_JOIN;
+// A single product page also needs its gallery; catalog grids do not.
+const DETAIL_COLUMNS = PUBLIC_COLUMNS + ", " + GALLERY_JOIN;
+
+const ADMIN_COLUMNS = "*, " + CLUB_JOIN + ", " + GALLERY_JOIN;
 
 interface ClubJoin {
   id: string;
@@ -53,10 +60,27 @@ interface ProductRow {
   updated_at: string;
 }
 
-interface AdminProductRow extends ProductRow {
+interface GalleryJoin {
+  url: string;
+  sort_order: number;
+}
+
+interface DetailRow extends ProductRow {
+  product_images: GalleryJoin[] | null;
+}
+
+interface AdminProductRow extends DetailRow {
   cost_usd_50: number | string | null;
   cost_usd_100: number | string | null;
   pkg_weight_g: number | null;
+}
+
+// Embedded rows come back unordered; the gallery order is whatever the admin set.
+function toGallery(rows: GalleryJoin[] | null): string[] {
+  return (rows ?? [])
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((r) => r.url);
 }
 
 // PostgREST returns an embedded row as an object, or an array depending on the
@@ -98,6 +122,7 @@ function toNumber(value: number | string | null): number | null {
 function rowToAdminProduct(row: AdminProductRow): AdminProduct {
   return {
     ...rowToProduct(row),
+    gallery: toGallery(row.product_images),
     costUsd50: toNumber(row.cost_usd_50),
     costUsd100: toNumber(row.cost_usd_100),
     pkgWeightG: row.pkg_weight_g ?? null,
@@ -126,19 +151,21 @@ export async function listProducts(
 
 // Detail pages are addressed by slug, but older rows may not have one, so the
 // id is accepted as a fallback.
-export async function findProduct(slugOrId: string): Promise<Product | null> {
+export async function findProduct(slugOrId: string): Promise<ProductDetail | null> {
   const key = slugOrId.trim();
   if (!key) return null;
 
   const { data, error } = await supabaseAdmin()
     .from(TABLE)
-    .select(PUBLIC_COLUMNS)
+    .select(DETAIL_COLUMNS)
     .or("slug.eq." + key + ",id.eq." + key)
     .limit(1)
     .maybeSingle();
 
   if (error) throw error;
-  return data ? rowToProduct(data as unknown as ProductRow) : null;
+  if (!data) return null;
+  const row = data as unknown as DetailRow;
+  return { ...rowToProduct(row), gallery: toGallery(row.product_images) };
 }
 
 // ---------------------------------------------------------------------------
@@ -173,9 +200,46 @@ export type ProductInput = {
   costUsd50?: number | null;
   costUsd100?: number | null;
   pkgWeightG?: number | null;
+  /** Extra photos, in display order. Replaces the whole gallery when given. */
+  gallery?: string[];
   active?: boolean;
   sortOrder?: number;
 };
+
+async function findAdminProduct(id: string): Promise<AdminProduct | null> {
+  const { data, error } = await supabaseAdmin()
+    .from(TABLE)
+    .select(ADMIN_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? rowToAdminProduct(data as unknown as AdminProductRow) : null;
+}
+
+// Sets a product's gallery to exactly these URLs, in this order.
+async function replaceGallery(productId: string, urls: string[]): Promise<void> {
+  const db = supabaseAdmin();
+  const cleared = await db.from(IMAGES_TABLE).delete().eq("product_id", productId);
+  if (cleared.error) throw cleared.error;
+  if (urls.length === 0) return;
+
+  const inserted = await db
+    .from(IMAGES_TABLE)
+    .insert(urls.map((url, i) => ({ product_id: productId, url, sort_order: i })));
+  if (inserted.error) throw inserted.error;
+}
+
+// Deletes photo files that nothing references any more. Runs only after the
+// database write it follows has fully succeeded, so a failed save can never
+// cost you a photo. A cleanup failure is logged, not thrown: the save itself
+// worked, and a leftover file is harmless.
+async function cleanUpPhotos(candidates: (string | null)[]): Promise<void> {
+  try {
+    await removeUnreferencedImages(candidates.filter((u): u is string => Boolean(u)));
+  } catch (err) {
+    console.error("[products] photo cleanup failed", err);
+  }
+}
 
 // Slugs must be unique. If the desired slug is taken, a numeric suffix is
 // appended (-2, -3, ...) rather than failing the save.
@@ -215,10 +279,13 @@ export async function createProduct(data: ProductInput): Promise<AdminProduct> {
       active: data.active ?? true,
       sort_order: data.sortOrder ?? 0,
     })
-    .select(ADMIN_COLUMNS)
+    .select("id")
     .single();
   if (error) throw error;
-  return rowToAdminProduct(row as unknown as AdminProductRow);
+
+  const id = (row as { id: string }).id;
+  if (data.gallery && data.gallery.length > 0) await replaceGallery(id, data.gallery);
+  return (await findAdminProduct(id)) as AdminProduct;
 }
 
 export async function updateProduct(
@@ -246,17 +313,33 @@ export async function updateProduct(
     update.slug = await uniqueSlug(patch.slug || patch.name || "produto", id);
   }
 
+  // Remember the photos in use before the change, so any that get replaced or
+  // removed can be deleted from Storage once the save has succeeded.
+  const photosChanging = patch.image !== undefined || patch.gallery !== undefined;
+  const before = photosChanging ? await findAdminProduct(id) : null;
+
   const { data: row, error } = await supabaseAdmin()
     .from(TABLE)
     .update(update)
     .eq("id", id)
-    .select(ADMIN_COLUMNS)
+    .select("id")
     .maybeSingle();
   if (error) throw error;
-  return row ? rowToAdminProduct(row as unknown as AdminProductRow) : null;
+  if (!row) return null;
+
+  if (patch.gallery !== undefined) await replaceGallery(id, patch.gallery);
+
+  if (before) await cleanUpPhotos([before.image, ...before.gallery]);
+  return findAdminProduct(id);
 }
 
 export async function deleteProduct(id: string): Promise<void> {
+  const before = await findAdminProduct(id);
+
+  // Gallery rows go with the product (on delete cascade); the files do not,
+  // so they are cleaned up explicitly afterwards.
   const { error } = await supabaseAdmin().from(TABLE).delete().eq("id", id);
   if (error) throw error;
+
+  if (before) await cleanUpPhotos([before.image, ...before.gallery]);
 }

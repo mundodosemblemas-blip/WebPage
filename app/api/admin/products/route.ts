@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin-auth";
 import { createProduct, listProductsAdmin } from "@/lib/db/products";
-import { PRODUCT_TYPES, type ProductType } from "@/lib/types";
+import {
+  MAX_GALLERY_IMAGES,
+  PRODUCT_TYPES,
+  parseGallery,
+  type ProductType,
+} from "@/lib/types";
 
 // GET  /api/admin/products — every product, including hidden ones, in the
 //                            admin shape (supplier cost and packing weight).
@@ -64,8 +69,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Preço de venda inválido." }, { status: 400 });
   }
 
+  const gallery = body.gallery === undefined ? [] : parseGallery(body.gallery);
+  if (gallery === null) {
+    return NextResponse.json(
+      { error: "Galeria inválida (máximo " + MAX_GALLERY_IMAGES + " fotos)." },
+      { status: 400 }
+    );
+  }
+
   try {
     const product = await createProduct({
+      gallery,
       name,
       slug: optionalText(body.slug),
       description: optionalText(body.description),

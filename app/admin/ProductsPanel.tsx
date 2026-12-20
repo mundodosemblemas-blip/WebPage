@@ -7,7 +7,8 @@
 // edited — those fields are stripped from every public query, so they never
 // reach the storefront.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import ImageManager, { type Photos } from "./ImageManager";
 import {
   FALLBACK_IMAGE,
   PRODUCT_TYPES,
@@ -30,7 +31,7 @@ interface FormState {
   costUsd50: string;
   costUsd100: string;
   pkgWeightG: string;
-  image: string;
+  photos: Photos;
   active: boolean;
   sortOrder: string;
 }
@@ -48,7 +49,7 @@ function emptyForm(): FormState {
     costUsd50: "",
     costUsd100: "",
     pkgWeightG: "",
-    image: "",
+    photos: { main: "", gallery: [] },
     active: true,
     sortOrder: "0",
   };
@@ -71,7 +72,7 @@ function toForm(p: AdminProduct): FormState {
     costUsd50: numToField(p.costUsd50),
     costUsd100: numToField(p.costUsd100),
     pkgWeightG: numToField(p.pkgWeightG),
-    image: p.image ?? "",
+    photos: { main: p.image ?? "", gallery: p.gallery },
     active: p.active,
     sortOrder: String(p.sortOrder),
   };
@@ -94,6 +95,31 @@ export default function ProductsPanel() {
   const [form, setForm] = useState<FormState>(emptyForm());
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [photosBusy, setPhotosBusy] = useState(false);
+
+  // Photos uploaded while this form is open. Uploads go to Storage before the
+  // product is saved, so if the edit is abandoned — or a photo is uploaded and
+  // then removed again — those files would be left behind. On close they are
+  // handed to the server, which deletes only the ones no product references.
+  const sessionUploads = useRef<string[]>([]);
+
+  const discardUnusedUploads = useCallback(() => {
+    const urls = sessionUploads.current;
+    sessionUploads.current = [];
+    if (urls.length === 0) return;
+    fetch("/api/admin/uploads", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urls }),
+    }).catch(() => {
+      // Best effort: a leftover file costs storage, never correctness.
+    });
+  }, []);
+
+  function closeForm() {
+    discardUnusedUploads();
+    setEditingId(null);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -123,12 +149,14 @@ export default function ProductsPanel() {
   }, [load]);
 
   function openNew() {
+    discardUnusedUploads();
     setForm(emptyForm());
     setFormError("");
     setEditingId("new");
   }
 
   function openEdit(p: AdminProduct) {
+    discardUnusedUploads();
     setForm(toForm(p));
     setFormError("");
     setEditingId(p.id);
@@ -137,6 +165,7 @@ export default function ProductsPanel() {
   async function saveForm(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
+    if (photosBusy) return setFormError("Aguarde o fim do envio das fotos.");
 
     const name = form.name.trim();
     const price = Number(form.price);
@@ -158,7 +187,8 @@ export default function ProductsPanel() {
       costUsd50: form.costUsd50.trim(),
       costUsd100: form.costUsd100.trim(),
       pkgWeightG: form.pkgWeightG.trim(),
-      image: form.image.trim(),
+      image: form.photos.main,
+      gallery: form.photos.gallery,
       active: form.active,
       sortOrder: Number(form.sortOrder) || 0,
     };
@@ -186,7 +216,9 @@ export default function ProductsPanel() {
           ? [...list, product]
           : list.map((p) => (p.id === product.id ? product : p))
       );
-      setEditingId(null);
+      // Saved photos are now referenced and survive; any uploaded-then-removed
+      // ones are not, and get deleted.
+      closeForm();
     } catch {
       setFormError("Falha de ligação. Tente novamente.");
     } finally {
@@ -262,7 +294,7 @@ export default function ProductsPanel() {
             </h3>
             <button
               type="button"
-              onClick={() => setEditingId(null)}
+              onClick={closeForm}
               className="w-8 h-8 grid place-items-center rounded-full hover:bg-surface-container-low"
             >
               <span className="material-symbols-outlined">close</span>
@@ -391,14 +423,17 @@ export default function ProductsPanel() {
             />
           </Field>
 
-          <Field label="Imagem (caminho em /public ou URL)">
-            <input
-              value={form.image}
-              onChange={(e) => setForm({ ...form, image: e.target.value })}
-              placeholder="/passarinhos.jpg"
-              className={inputCls}
+          <fieldset className="border border-outline-variant/40 rounded-xl p-3">
+            <legend className="px-1 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+              Fotos
+            </legend>
+            <ImageManager
+              value={form.photos}
+              onChange={(photos) => setForm((f) => ({ ...f, photos }))}
+              onUploaded={(url) => sessionUploads.current.push(url)}
+              onBusyChange={setPhotosBusy}
             />
-          </Field>
+          </fieldset>
 
           <Field label="Link (deixe vazio para gerar a partir do nome)">
             <input
@@ -437,17 +472,17 @@ export default function ProductsPanel() {
           <div className="flex gap-2 justify-end">
             <button
               type="button"
-              onClick={() => setEditingId(null)}
+              onClick={closeForm}
               className="px-4 py-2 rounded-xl font-label-md text-label-md bg-surface-container-high text-on-surface"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || photosBusy}
               className="px-4 py-2 rounded-xl font-label-md text-label-md bg-primary text-on-primary disabled:opacity-50 active:scale-95 transition-transform"
             >
-              {saving ? "A guardar…" : "Guardar"}
+              {saving ? "A guardar…" : photosBusy ? "A enviar fotos…" : "Guardar"}
             </button>
           </div>
         </form>
@@ -500,6 +535,7 @@ export default function ProductsPanel() {
                 {PRODUCT_TYPE_LABEL[p.type] ?? p.type}
                 {p.clubName ? " · " + p.clubName : ""}
                 {p.size ? " · " + p.size : ""}
+                {p.gallery.length > 0 ? " · " + (p.gallery.length + 1) + " fotos" : ""}
                 {" · "}
                 {formatCVE(p.price)}
                 {!p.active && " · oculto"}

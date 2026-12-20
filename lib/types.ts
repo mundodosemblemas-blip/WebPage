@@ -27,7 +27,7 @@ export interface Product {
   description: string | null;
   type: ProductType;
   price: number; // sale price, whole CVE
-  image: string | null;
+  image: string | null; // MAIN photo — cards, cart, emails, social previews
   size: string | null; // e.g. "25 mm"
   finish: string | null; // enamel / plating, e.g. "Soft enamel, gold"
   clubId: string | null;
@@ -39,13 +39,35 @@ export interface Product {
   updatedAt: string;
 }
 
+// A single product page: the public shape plus its extra photos. The gallery
+// is only loaded where it is shown, so catalog grids stay light.
+export interface ProductDetail extends Product {
+  gallery: string[]; // extra photo URLs, in display order (main excluded)
+}
+
 // ADMIN product shape: everything public plus the commercially sensitive
 // fields. Only ever returned by the admin API routes, which are behind the
 // session cookie. Never pass one of these to a public page.
-export interface AdminProduct extends Product {
+export interface AdminProduct extends ProductDetail {
   costUsd50: number | null; // supplier unit cost at 50 pcs, USD
   costUsd100: number | null; // supplier unit cost at 100 pcs, USD
   pkgWeightG: number | null; // packed weight, grams
+}
+
+// Most extra photos a product may have. Enforced by the admin API.
+export const MAX_GALLERY_IMAGES = 12;
+
+// Validates a gallery sent to the admin API. Returns the cleaned list, or null
+// when the input is not acceptable (wrong shape, too many, or a value that is
+// not an http(s) URL or a site-relative path). Duplicates are dropped.
+export function parseGallery(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const urls = Array.from(
+    new Set(value.map((v) => (typeof v === "string" ? v.trim() : "")))
+  );
+  if (urls.length > MAX_GALLERY_IMAGES) return null;
+  const valid = urls.every((u) => /^https?:\/\//i.test(u) || u.startsWith("/"));
+  return valid ? urls : null;
 }
 
 // Stored type values have not always been consistent ("Insignia", "insígnia"),

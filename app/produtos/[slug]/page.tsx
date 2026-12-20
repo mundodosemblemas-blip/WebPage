@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import AddToCart from "./AddToCart";
+import ProductGallery from "./ProductGallery";
 import StoreHeader from "../../components/StoreHeader";
 import { findProduct, listProducts } from "@/lib/db/products";
 import {
@@ -61,13 +62,7 @@ export default async function ProdutoPage({ params }: Props) {
       <StoreHeader title={product.name} back />
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-margin-mobile py-6 flex flex-col gap-6">
-        <div className="rounded-xl overflow-hidden bg-surface-container-low card-shadow">
-          <img
-            src={product.image || FALLBACK_IMAGE}
-            alt={product.name}
-            className="w-full aspect-square object-cover"
-          />
-        </div>
+        <ProductGallery images={[product.image, ...product.gallery]} alt={product.name} />
 
         <div className="flex flex-col gap-3">
           <span

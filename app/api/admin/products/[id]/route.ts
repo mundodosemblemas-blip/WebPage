@@ -5,7 +5,7 @@ import {
   updateProduct,
   type ProductInput,
 } from "@/lib/db/products";
-import { PRODUCT_TYPES } from "@/lib/types";
+import { MAX_GALLERY_IMAGES, PRODUCT_TYPES, parseGallery } from "@/lib/types";
 
 // PATCH  /api/admin/products/<id> — edit a product (partial)
 // DELETE /api/admin/products/<id> — remove it from the catalog
@@ -68,6 +68,16 @@ export async function PATCH(request: Request, { params }: Ctx) {
   if (body.pkgWeightG !== undefined) {
     const w = optionalNumber(body.pkgWeightG);
     patch.pkgWeightG = w === null ? null : Math.round(w);
+  }
+  if (body.gallery !== undefined) {
+    const gallery = parseGallery(body.gallery);
+    if (gallery === null) {
+      return NextResponse.json(
+        { error: "Galeria inválida (máximo " + MAX_GALLERY_IMAGES + " fotos)." },
+        { status: 400 }
+      );
+    }
+    patch.gallery = gallery;
   }
   if (body.active !== undefined) patch.active = Boolean(body.active);
   if (body.sortOrder !== undefined) patch.sortOrder = Number(body.sortOrder) || 0;

@@ -9,6 +9,7 @@
 // option also means "a combinar"; 0 means free.
 
 import { useCallback, useEffect, useState } from "react";
+import { PageHeader } from "./ui";
 import {
   ISLANDS,
   type BankDetails,
@@ -145,6 +146,7 @@ export default function SettingsPanel() {
 
   return (
     <div className="flex flex-col gap-5 pb-24">
+      <PageHeader title="Definições" description="Dados bancários, contactos e preços de entrega por ilha." />
       <Card title="Dados para transferência" hint="Aparecem ao cliente depois de enviar o pedido, na página do pedido e nos e-mails. Sem NIB nem IBAN, o cliente é avisado de que vai receber os dados por e-mail.">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Banco" value={bank.bankName} onChange={(v) => setBank({ ...bank, bankName: v })} placeholder="BCA, Caixa Económica…" />
@@ -271,8 +273,8 @@ export default function SettingsPanel() {
         </div>
       </Card>
 
-      <div className="fixed bottom-0 left-0 w-full z-40 bg-surface-container-lowest border-t border-outline-variant/40 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
-        <div className="max-w-3xl mx-auto w-full px-margin-mobile py-3 flex items-center justify-end gap-3">
+      <div className="fixed bottom-0 right-0 left-0 lg:left-64 z-40 bg-white/95 backdrop-blur border-t border-outline-variant/50">
+        <div className="max-w-6xl mx-auto w-full px-4 lg:px-8 py-3 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center justify-end gap-3">
           {message && <span className="font-label-sm text-label-sm text-on-surface-variant">{message}</span>}
           <button
             onClick={save}
@@ -288,7 +290,7 @@ export default function SettingsPanel() {
 }
 
 const inputCls =
-  "w-full bg-surface-container-low border-b-2 border-b-outline-variant focus:border-b-primary text-on-surface font-body-md text-body-md px-3 py-2 rounded-t-md outline-none transition-colors";
+  "w-full min-h-[42px] rounded-xl border border-outline-variant bg-white px-3 py-2 text-[16px] sm:text-[14px] text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 function Card({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (

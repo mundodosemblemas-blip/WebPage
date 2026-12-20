@@ -4,6 +4,7 @@
 // top of the storefront menu. A club appears in the menu once it has products.
 
 import { useCallback, useEffect, useState } from "react";
+import { PageHeader } from "./ui";
 import type { Club } from "@/lib/types";
 
 export default function ClubsPanel() {
@@ -121,9 +122,7 @@ export default function ClubsPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">
-        Clubes
-      </h2>
+      <PageHeader title="Clubes" description="Desbravadores, Aventureiros, Embaixadores: o topo do menu da loja." />
 
       <form
         onSubmit={add}
@@ -138,7 +137,7 @@ export default function ClubsPanel() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Embaixadores"
-            className="flex-1 bg-surface-container-low border-b-2 border-b-outline-variant focus:border-b-primary text-on-surface font-body-md text-body-md px-3 py-2.5 rounded-t-md outline-none transition-colors"
+            className="flex-1 min-h-[42px] rounded-xl border border-outline-variant bg-white px-3 py-2 text-[16px] sm:text-[14px] text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
           <button
             type="submit"
@@ -192,7 +191,7 @@ export default function ClubsPanel() {
                     if (e.key === "Escape") setEditingId(null);
                   }}
                   autoFocus
-                  className="w-full bg-surface-container-low border-b-2 border-b-primary text-on-surface font-body-md text-body-md px-2 py-1 rounded-t-md outline-none"
+                  className="w-full min-h-[42px] rounded-xl border border-outline-variant bg-white px-3 py-2 text-[16px] sm:text-[14px] text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
               ) : (
                 <>

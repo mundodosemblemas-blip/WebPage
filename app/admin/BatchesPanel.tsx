@@ -9,6 +9,7 @@
 // taken out of it, and a batch with orders cannot be deleted, only cancelled.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PageHeader } from "./ui";
 import {
   BATCH_STAGES,
   FALLBACK_IMAGE,
@@ -232,9 +233,7 @@ export default function BatchesPanel() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h2 className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">
-            Pré-vendas
-          </h2>
+          <PageHeader title="Pré-vendas" description="Janelas para encomendar o que não está em stock. Mostra quantas unidades pedir ao fornecedor." />
           <p className="font-label-sm text-label-sm text-on-surface-variant">
             Um produto entra em pré-venda quando o stock acaba (ou não é
             controlado) e está numa pré-venda aberta.
@@ -534,7 +533,7 @@ export default function BatchesPanel() {
 }
 
 const inputCls =
-  "w-full bg-surface-container-low border-b-2 border-b-outline-variant focus:border-b-primary text-on-surface font-body-md text-body-md px-3 py-2.5 rounded-t-md outline-none transition-colors";
+  "w-full min-h-[42px] rounded-xl border border-outline-variant bg-white px-3 py-2 text-[16px] sm:text-[14px] text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (

@@ -64,6 +64,11 @@ export async function PATCH(request: Request, { params }: Ctx) {
   if (body.stockQty !== undefined) {
     const stock = optionalNumber(body.stockQty);
     patch.stockQty = stock === null ? null : Math.round(stock);
+    patch.stockNote = optionalText(body.stockNote);
+  }
+  if (body.lowStockThreshold !== undefined) {
+    const t = optionalNumber(body.lowStockThreshold);
+    patch.lowStockThreshold = t === null ? null : Math.round(t);
   }
   if (body.categoryId !== undefined) patch.categoryId = optionalText(body.categoryId);
   if (body.clubIds !== undefined) patch.clubIds = parseIdList(body.clubIds);

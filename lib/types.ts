@@ -81,6 +81,7 @@ export interface AdminProduct extends ProductDetail {
   costUsd50: number | null; // supplier unit cost at 50 pcs, USD
   costUsd100: number | null; // supplier unit cost at 100 pcs, USD
   pkgWeightG: number | null; // packed weight, grams
+  lowStockThreshold: number | null; // alert at or below this; null = shop default
 }
 
 // Most extra photos a product may have. Enforced by the admin API.
@@ -299,6 +300,98 @@ export function helpHref(key: HelpPageKey): string {
   return "/ajuda/" + key;
 }
 
+// ---------------------------------------------------------------------------
+// Inventory and purchases (admin only)
+// ---------------------------------------------------------------------------
+
+export interface InventorySettings {
+  lowStockDefault: number; // alert threshold for products without their own
+  coverDays: number; // the buy list suggests enough to sell for this long
+}
+
+export const DEFAULT_INVENTORY: InventorySettings = { lowStockDefault: 5, coverDays: 60 };
+
+export type PurchaseStatus = "draft" | "ordered" | "received" | "cancelled";
+export type PurchaseCurrency = "USD" | "EUR" | "CVE" | "CNY";
+export type CostAllocation = "value" | "quantity" | "weight";
+
+export const PURCHASE_STATUSES: { value: PurchaseStatus; label: string }[] = [
+  { value: "draft", label: "Rascunho" },
+  { value: "ordered", label: "Encomendada" },
+  { value: "received", label: "Recebida" },
+  { value: "cancelled", label: "Cancelada" },
+];
+
+export const COST_ALLOCATIONS: { value: CostAllocation; label: string; hint: string }[] = [
+  { value: "value", label: "Pelo valor", hint: "Produtos mais caros carregam mais custos extra" },
+  { value: "quantity", label: "Pela quantidade", hint: "Cada unidade carrega a mesma parte" },
+  { value: "weight", label: "Pelo peso", hint: "Usa o peso embalado de cada produto" },
+];
+
+export interface PurchaseLine {
+  id: string;
+  productId: string | null;
+  productName: string;
+  qty: number;
+  unitCost: number; // in the purchase currency
+  qtyToStock: number | null; // set when received
+}
+
+export interface PurchaseCost {
+  id: string;
+  label: string;
+  amountCve: number;
+}
+
+export interface Purchase {
+  id: string;
+  reference: string;
+  supplier: string | null;
+  batchId: string | null;
+  currency: PurchaseCurrency;
+  exchangeRate: number; // CVE per 1 unit of currency
+  allocation: CostAllocation;
+  status: PurchaseStatus;
+  orderedAt: string | null; // YYYY-MM-DD
+  receivedAt: string | null; // ISO
+  notes: string | null;
+  lines: PurchaseLine[];
+  costs: PurchaseCost[];
+  createdAt: string;
+}
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  delta: number;
+  stockAfter: number | null;
+  reason: "receipt" | "adjustment" | "count";
+  purchaseId: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Order channels (manual orders)
+// ---------------------------------------------------------------------------
+
+export type OrderChannel = "site" | "phone" | "whatsapp" | "in_person" | "other";
+export type PaymentMethod = "transfer" | "cash" | "other";
+
+export const ORDER_CHANNELS: { value: OrderChannel; label: string; icon: string }[] = [
+  { value: "site", label: "Site", icon: "language" },
+  { value: "phone", label: "Telefone", icon: "call" },
+  { value: "whatsapp", label: "WhatsApp", icon: "chat" },
+  { value: "in_person", label: "Presencial", icon: "storefront" },
+  { value: "other", label: "Outro", icon: "more_horiz" },
+];
+
+export const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
+  { value: "transfer", label: "Transferência" },
+  { value: "cash", label: "Dinheiro" },
+  { value: "other", label: "Outro" },
+];
+
 export function hasBankDetails(b: BankDetails | null | undefined): boolean {
   return Boolean(b && (b.nib || b.iban));
 }
@@ -345,6 +438,8 @@ export interface Order {
   paymentDueAt?: string; // ISO; unpaid after this, the order is cancelled
   paidAt?: string; // ISO, set when the admin records the transfer
   cancelReason?: "expired" | "admin";
+  channel?: OrderChannel; // where the order came from; "site" unless entered by the admin
+  paymentMethod?: PaymentMethod;
   // Delivery, as chosen at checkout (snapshots — an order outlives its option)
   island?: string;
   shippingMethod?: ShippingMethod;

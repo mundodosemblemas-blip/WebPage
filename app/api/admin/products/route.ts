@@ -79,6 +79,7 @@ export async function POST(request: Request) {
       price,
       compareAtPrice: optionalInt(body.compareAtPrice),
       stockQty: optionalInt(body.stockQty),
+      lowStockThreshold: optionalInt(body.lowStockThreshold),
       badge: parseBadge(body.badge),
       image: optionalText(body.image),
       size: optionalText(body.size),

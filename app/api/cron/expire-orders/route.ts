@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { expireOverdueOrders } from "@/lib/expire-orders";
+import { checkLowStock } from "@/lib/stock-alerts";
 
 // GET /api/cron/expire-orders — run daily by Vercel Cron (vercel.json).
 //
 // Cancels orders not paid within the payment window, frees their stock and
-// emails the customers. Vercel sends "Authorization: Bearer $CRON_SECRET" when
+// emails the customers. Then checks stock and emails the admin if a product
+// has newly dropped to its alert level. Vercel sends "Authorization: Bearer $CRON_SECRET" when
 // the CRON_SECRET environment variable is set; without a matching header the
 // route does nothing, so it cannot be triggered from outside.
 
@@ -24,5 +26,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
   const expired = await expireOverdueOrders();
-  return NextResponse.json({ ok: true, expired });
+  let stock: Awaited<ReturnType<typeof checkLowStock>> | { error: string };
+  try {
+    stock = await checkLowStock();
+  } catch (err) {
+    console.error("[cron] low-stock check failed", err);
+    stock = { error: "failed" };
+  }
+  return NextResponse.json({ ok: true, expired, stock });
 }

@@ -1,17 +1,8 @@
-import AdminGate from "../components/AdminGate";
-import AdminDashboard from "./AdminDashboard";
-
 import type { Metadata } from "next";
+import DashboardPanel from "./DashboardPanel";
 
-export const metadata: Metadata = {
-  title: "Administração",
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = { title: "Painel" };
 
-export default function AdminPage() {
-  return (
-    <AdminGate>
-      <AdminDashboard />
-    </AdminGate>
-  );
+export default function Page() {
+  return <DashboardPanel />;
 }

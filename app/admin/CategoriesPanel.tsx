@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ancestry, buildTree, descendantIds, flattenTree } from "@/lib/catalog";
+import { PageHeader } from "./ui";
 import type { AdminProduct, Category } from "@/lib/types";
 
 export default function CategoriesPanel() {
@@ -199,9 +200,7 @@ export default function CategoriesPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">
-          Categorias
-        </h2>
+        <PageHeader title="Categorias" description="A árvore do catálogo, a mesma para todos os clubes. Na loja só aparecem as que têm produtos." />
         <p className="font-label-sm text-label-sm text-on-surface-variant">
           A mesma árvore serve todos os clubes. Na loja só aparecem as categorias
           que têm produtos ativos para esse clube.
@@ -407,7 +406,7 @@ export default function CategoriesPanel() {
 }
 
 const inputCls =
-  "w-full bg-surface-container-low border-b-2 border-b-outline-variant focus:border-b-primary text-on-surface font-body-md text-body-md px-3 py-2.5 rounded-t-md outline-none transition-colors";
+  "w-full min-h-[42px] rounded-xl border border-outline-variant bg-white px-3 py-2 text-[16px] sm:text-[14px] text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 function IconButton({
   icon,

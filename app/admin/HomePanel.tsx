@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { compressImage } from "@/lib/image-compress";
 import { buildTree, flattenTree } from "@/lib/catalog";
+import { PageHeader } from "./ui";
 import {
   FALLBACK_IMAGE,
   HOME_SECTION_KINDS,
@@ -186,6 +187,7 @@ export default function HomePanel() {
 
   return (
     <div className="flex flex-col gap-5 pb-24">
+      <PageHeader title="Montra" description="A página inicial da loja: o destaque e as secções de produtos." />
       <section className="bg-surface-container-lowest rounded-xl tactile-shadow p-4 flex flex-col gap-3">
         <div>
           <h2 className="font-headline-md text-headline-md text-on-surface">Destaque (topo da página)</h2>
@@ -434,8 +436,8 @@ export default function HomePanel() {
         )}
       </section>
 
-      <div className="fixed bottom-0 left-0 w-full z-40 bg-surface-container-lowest border-t border-outline-variant/40 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
-        <div className="max-w-3xl mx-auto w-full px-margin-mobile py-3 flex items-center justify-end gap-3">
+      <div className="fixed bottom-0 right-0 left-0 lg:left-64 z-40 bg-white/95 backdrop-blur border-t border-outline-variant/50">
+        <div className="max-w-6xl mx-auto w-full px-4 lg:px-8 py-3 pb-[max(12px,env(safe-area-inset-bottom))] flex items-center justify-end gap-3">
           {message && <span className="font-label-sm text-label-sm text-on-surface-variant">{message}</span>}
           <a href="/" target="_blank" rel="noreferrer" className="font-label-md text-label-md text-primary hover:underline">
             Ver a loja
@@ -454,7 +456,7 @@ export default function HomePanel() {
 }
 
 const inputCls =
-  "bg-surface-container-low border-b-2 border-b-outline-variant focus:border-b-primary text-on-surface font-body-md text-body-md px-3 py-2 rounded-t-md outline-none transition-colors";
+  "min-h-[42px] rounded-xl border border-outline-variant bg-white px-3 py-2 text-[16px] sm:text-[14px] text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (

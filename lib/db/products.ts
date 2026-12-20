@@ -69,6 +69,7 @@ interface AdminProductRow extends DetailRow {
   cost_usd_50: number | string | null;
   cost_usd_100: number | string | null;
   pkg_weight_g: number | null;
+  low_stock_threshold: number | null;
 }
 
 // Embedded rows come back unordered; the gallery order is whatever the admin set.
@@ -115,6 +116,7 @@ function rowToAdminProduct(row: AdminProductRow): AdminProduct {
     costUsd50: toNumber(row.cost_usd_50),
     costUsd100: toNumber(row.cost_usd_100),
     pkgWeightG: row.pkg_weight_g ?? null,
+    lowStockThreshold: row.low_stock_threshold ?? null,
   };
 }
 
@@ -297,8 +299,12 @@ export type ProductInput = {
   price: number; // sale price, whole CVE
   compareAtPrice?: number | null;
   badge?: string | null;
-  /** Available to sell; null = not tracked. Orders adjust it themselves. */
+  /** Available to sell; null = not tracked. Orders adjust it themselves.
+   *  A change here is a stock count, logged in stock_movements. */
   stockQty?: number | null;
+  lowStockThreshold?: number | null;
+  /** Why the stock changed, for the movement log. */
+  stockNote?: string | null;
   image?: string | null;
   size?: string | null;
   finish?: string | null;
@@ -380,7 +386,7 @@ export async function createProduct(data: ProductInput): Promise<AdminProduct> {
       price: data.price,
       compare_at_price: data.compareAtPrice ?? null,
       badge: data.badge ?? null,
-      stock_qty: data.stockQty ?? null,
+      low_stock_threshold: data.lowStockThreshold ?? null,
       image: data.image ?? null,
       size: data.size ?? null,
       finish: data.finish ?? null,
@@ -395,6 +401,10 @@ export async function createProduct(data: ProductInput): Promise<AdminProduct> {
   if (error) throw error;
 
   const id = (row as { id: string }).id;
+  // Opening stock goes through the log like any other count.
+  if (data.stockQty !== undefined && data.stockQty !== null) {
+    await setStock(id, data.stockQty, data.stockNote ?? "Stock inicial");
+  }
   if (data.clubIds && data.clubIds.length > 0) await replaceClubs(id, data.clubIds);
   if (data.gallery && data.gallery.length > 0) await replaceGallery(id, data.gallery);
   return (await findAdminProduct(id)) as AdminProduct;
@@ -413,7 +423,7 @@ export async function updateProduct(
   if (patch.price !== undefined) update.price = patch.price;
   if (patch.compareAtPrice !== undefined) update.compare_at_price = patch.compareAtPrice ?? null;
   if (patch.badge !== undefined) update.badge = patch.badge ?? null;
-  if (patch.stockQty !== undefined) update.stock_qty = patch.stockQty ?? null;
+  if (patch.lowStockThreshold !== undefined) update.low_stock_threshold = patch.lowStockThreshold ?? null;
   if (patch.image !== undefined) update.image = patch.image ?? null;
   if (patch.size !== undefined) update.size = patch.size ?? null;
   if (patch.finish !== undefined) update.finish = patch.finish ?? null;
@@ -442,10 +452,80 @@ export async function updateProduct(
   if (!row) return null;
 
   if (patch.clubIds !== undefined) await replaceClubs(id, patch.clubIds);
+  if (patch.stockQty !== undefined) {
+    const current = (await findAdminProduct(id))?.stockQty ?? null;
+    if (current !== patch.stockQty) await setStock(id, patch.stockQty, patch.stockNote ?? "Contagem");
+  }
   if (patch.gallery !== undefined) await replaceGallery(id, patch.gallery);
 
   if (before) await cleanUpPhotos([before.image, ...before.gallery]);
   return findAdminProduct(id);
+}
+
+// ---------------------------------------------------------------------------
+// Stock by hand — always through the database function, which logs it
+// ---------------------------------------------------------------------------
+
+// Thrown when a removal would take stock below zero.
+export class NegativeStockError extends Error {
+  constructor(public current: number) {
+    super("Stock cannot go below zero (now " + current + ").");
+    this.name = "NegativeStockError";
+  }
+}
+
+async function changeStock(
+  productId: string,
+  args: { delta?: number; set?: number | null },
+  note: string | null
+): Promise<number | null> {
+  const isSet = "set" in args;
+  const { data, error } = await supabaseAdmin().rpc("mde_change_stock", {
+    p_product_id: productId,
+    p_delta: args.delta ?? 0,
+    p_is_set: isSet,
+    p_set: isSet ? args.set ?? null : null,
+    p_note: note ?? "",
+  });
+  if (error) {
+    const neg = /MDE_NEGATIVE_STOCK:(\d+)/.exec(error.message ?? "");
+    if (neg) throw new NegativeStockError(Number(neg[1]));
+    throw error;
+  }
+  return (data as number | null) ?? null;
+}
+
+// A stock-take: the count is now exactly this (null = stop tracking).
+export function setStock(productId: string, qty: number | null, note: string | null) {
+  return changeStock(productId, { set: qty }, note);
+}
+
+// Add (positive) or remove (negative) units: breakage, a gift, a find.
+export function adjustStock(productId: string, delta: number, note: string | null) {
+  return changeStock(productId, { delta }, note);
+}
+
+export async function listStockMovements(productId: string, limit = 30) {
+  const { data, error } = await supabaseAdmin()
+    .from("stock_movements")
+    .select("id, product_id, delta, stock_after, reason, purchase_id, note, created_at")
+    .eq("product_id", productId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data as {
+    id: string; product_id: string; delta: number; stock_after: number | null;
+    reason: "receipt" | "adjustment" | "count"; purchase_id: string | null; note: string | null; created_at: string;
+  }[]).map((r) => ({
+    id: r.id,
+    productId: r.product_id,
+    delta: r.delta,
+    stockAfter: r.stock_after,
+    reason: r.reason,
+    purchaseId: r.purchase_id,
+    note: r.note,
+    createdAt: r.created_at,
+  }));
 }
 
 export async function deleteProduct(id: string): Promise<void> {

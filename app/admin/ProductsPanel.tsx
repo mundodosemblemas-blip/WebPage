@@ -9,13 +9,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ImageManager, { type Photos } from "./ImageManager";
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, IconButton, Loading, PageHeader, Sheet, inputCls, money } from "./ui";
 import { ancestry, buildTree, descendantIds, flattenTree } from "@/lib/catalog";
 import {
   BADGE_SUGGESTIONS,
   FALLBACK_IMAGE,
   MAX_BADGE_LENGTH,
   foldText,
-  formatCVE,
   type AdminProduct,
   type Category,
   type Club,
@@ -87,12 +87,6 @@ function toForm(p: AdminProduct): FormState {
     active: p.active,
     sortOrder: String(p.sortOrder),
   };
-}
-
-// Supplier costs are USD; the sale price is CVE. They are shown side by side
-// but never combined, since the app has no exchange rate to convert with.
-function formatUSD(n: number | null): string {
-  return n === null ? "—" : "$" + n.toFixed(2);
 }
 
 export default function ProductsPanel() {
@@ -316,37 +310,32 @@ export default function ProductsPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">
-          Produtos
-        </h2>
-        <button
-          onClick={openNew}
-          className="flex items-center gap-1 bg-primary text-on-primary font-label-md text-label-md px-3 py-2 rounded-xl active:scale-95 transition-transform"
-        >
-          <span className="material-symbols-outlined text-[20px]">add</span>
-          Adicionar
-        </button>
-      </div>
+      <PageHeader
+        title="Produtos"
+        description="O catálogo: preços, fotos, categorias, clubes e stock. Custos de fornecedor e peso nunca aparecem na loja."
+        actions={
+          <Button variant="primary" icon="add" onClick={openNew}>
+            Novo produto
+          </Button>
+        }
+      />
 
-      {editingId && (
-        <form
-          onSubmit={saveForm}
-          className="bg-surface-container-lowest rounded-xl tactile-shadow p-4 flex flex-col gap-3"
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="font-headline-md text-headline-md text-on-surface">
-              {editingId === "new" ? "Novo produto" : "Editar produto"}
-            </h3>
-            <button
-              type="button"
-              onClick={closeForm}
-              className="w-8 h-8 grid place-items-center rounded-full hover:bg-surface-container-low"
-            >
-              <span className="material-symbols-outlined">close</span>
-            </button>
-          </div>
-
+      <Sheet
+        open={Boolean(editingId)}
+        wide
+        title={editingId === "new" ? "Novo produto" : form.name || "Editar produto"}
+        onClose={closeForm}
+        footer={
+          <>
+            {formError && <span className="text-error text-[13px] mr-auto">{formError}</span>}
+            <Button onClick={closeForm}>Cancelar</Button>
+            <Button variant="primary" type="submit" form="product-form" disabled={saving || photosBusy}>
+              {saving ? "A guardar…" : photosBusy ? "A enviar fotos…" : "Guardar"}
+            </Button>
+          </>
+        }
+      >
+        <form id="product-form" onSubmit={saveForm} className="flex flex-col gap-4">
           <Field label="Nome">
             <input
               value={form.name}
@@ -418,7 +407,7 @@ export default function ProductsPanel() {
             )}
           </fieldset>
 
-          <div className="flex gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Tamanho" className="flex-1">
               <input
                 value={form.size}
@@ -442,7 +431,7 @@ export default function ProductsPanel() {
             <legend className="px-1 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
               Interno — não aparece na loja
             </legend>
-            <div className="flex gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Custo 50 un. (USD)" className="flex-1">
                 <input
                   type="number"
@@ -478,7 +467,7 @@ export default function ProductsPanel() {
             </div>
           </fieldset>
 
-          <div className="flex gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Preço de venda (CVE)" className="flex-1">
               <input
                 type="number"
@@ -586,62 +575,30 @@ export default function ProductsPanel() {
             </label>
           </div>
 
-          {formError && (
-            <p className="text-error font-label-sm text-label-sm">{formError}</p>
-          )}
-
-          <div className="flex gap-2 justify-end">
-            <button
-              type="button"
-              onClick={closeForm}
-              className="px-4 py-2 rounded-xl font-label-md text-label-md bg-surface-container-high text-on-surface"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving || photosBusy}
-              className="px-4 py-2 rounded-xl font-label-md text-label-md bg-primary text-on-primary disabled:opacity-50 active:scale-95 transition-transform"
-            >
-              {saving ? "A guardar…" : photosBusy ? "A enviar fotos…" : "Guardar"}
-            </button>
-          </div>
         </form>
-      )}
+      </Sheet>
 
-      {loading && (
-        <p className="text-center text-on-surface-variant py-10">
-          A carregar produtos…
-        </p>
-      )}
-
-      {error && (
-        <div className="text-center py-10">
-          <p className="text-error mb-3">{error}</p>
-          <button
-            onClick={load}
-            className="bg-primary text-on-primary px-4 py-2 rounded-lg font-label-md text-label-md"
-          >
-            Tentar novamente
-          </button>
-        </div>
-      )}
+      {loading && <Loading />}
+      {error && <ErrorBox message={error} onRetry={load} />}
 
       {!loading && !error && products.length > 0 && (
         <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="search"
-            value={filterText}
-            onChange={(e) => setFilterText(e.target.value)}
-            placeholder="Procurar por nome…"
-            aria-label="Procurar produtos"
-            className={inputCls + " flex-1"}
-          />
+          <div className="relative flex-1">
+            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[20px]">search</span>
+            <input
+              type="search"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="Procurar por nome…"
+              aria-label="Procurar produtos"
+              className={inputCls + " pl-10"}
+            />
+          </div>
           <select
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
             aria-label="Filtrar por categoria"
-            className={inputCls + " sm:w-60"}
+            className={inputCls + " sm:w-64"}
           >
             <option value="">Todas as categorias</option>
             <option value="none">Sem categoria</option>
@@ -655,115 +612,99 @@ export default function ProductsPanel() {
       )}
 
       {!loading && !error && shown.length !== products.length && (
-        <p className="font-label-sm text-label-sm text-on-surface-variant">
+        <p className="text-[13px] text-on-surface-variant">
           {shown.length} de {products.length} produtos
         </p>
       )}
 
-      {!loading &&
-        !error &&
-        shown.map((p) => (
-          <div
-            key={p.id}
-            className={
-              "bg-surface-container-lowest rounded-xl card-shadow p-3 flex items-center gap-3 " +
-              (p.active ? "" : "opacity-60")
-            }
-          >
-            <div className="w-14 h-14 rounded-lg bg-surface-container-low overflow-hidden flex-none">
-              <img
-                src={p.image || FALLBACK_IMAGE}
-                alt={p.name}
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  if (e.currentTarget.src !== FALLBACK_IMAGE)
-                    e.currentTarget.src = FALLBACK_IMAGE;
-                }}
-              />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="font-body-md text-body-md font-semibold text-on-surface truncate">
-                {p.name}
-              </div>
-              <div className="font-label-sm text-label-sm text-on-surface-variant truncate">
-                {categoryLabel(p.categoryId)}
-                {" · "}
-                {p.clubIds.length
-                  ? clubs.filter((c) => p.clubIds.includes(c.id)).map((c) => c.name).join(", ")
-                  : "sem clube"}
-                {p.badge ? " · «" + p.badge + "»" : ""}
-                {p.stockQty !== null ? " · stock " + p.stockQty : ""}
-                {p.size ? " · " + p.size : ""}
-                {p.gallery.length > 0 ? " · " + (p.gallery.length + 1) + " fotos" : ""}
-                {" · "}
-                {formatCVE(p.price)}
-                {p.compareAtPrice !== null && p.compareAtPrice > p.price
-                  ? " (antes " + formatCVE(p.compareAtPrice) + ")"
-                  : ""}
-                {!p.active && " · oculto"}
-              </div>
-              {/* Internal figures, admin-only. */}
-              <div className="font-label-sm text-label-sm text-outline truncate">
-                custo 50: {formatUSD(p.costUsd50)} · 100:{" "}
-                {formatUSD(p.costUsd100)}
-                {p.pkgWeightG !== null ? " · " + p.pkgWeightG + " g" : ""}
-              </div>
-            </div>
-            <button
-              onClick={() => patch(p, { active: !p.active })}
-              title={p.active ? "Ocultar" : "Mostrar"}
-              className="w-9 h-9 grid place-items-center rounded-full hover:bg-surface-container-low text-on-surface-variant"
-            >
-              <span className="material-symbols-outlined text-[20px]">
-                {p.active ? "visibility" : "visibility_off"}
-              </span>
-            </button>
-            <button
-              onClick={() => openEdit(p)}
-              title="Editar"
-              className="w-9 h-9 grid place-items-center rounded-full hover:bg-surface-container-low text-primary"
-            >
-              <span className="material-symbols-outlined text-[20px]">edit</span>
-            </button>
-            <button
-              onClick={() => remove(p)}
-              title="Apagar"
-              className="w-9 h-9 grid place-items-center rounded-full hover:bg-error-container/40 text-error"
-            >
-              <span className="material-symbols-outlined text-[20px]">
-                delete
-              </span>
-            </button>
+      {!loading && !error && shown.length > 0 && (
+        <Card padded={false}>
+          {/* Computer: table */}
+          <div className="hidden md:block">
+            <table className="w-full text-[14px]">
+              <thead>
+                <tr className="text-left text-[12px] text-on-surface-variant uppercase tracking-wide border-b border-outline-variant/50">
+                  <th className="pl-5 py-3 font-semibold">Produto</th>
+                  <th className="py-3 pr-3 font-semibold">Categoria · clubes</th>
+                  <th className="py-3 pr-3 font-semibold text-right">Preço</th>
+                  <th className="py-3 pr-3 font-semibold text-right">Stock</th>
+                  <th className="py-3 pr-5" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/40">
+                {shown.map((p) => (
+                  <tr key={p.id} className={p.active ? "" : "opacity-60"}>
+                    <td className="pl-5 py-2.5">
+                      <button type="button" onClick={() => openEdit(p)} className="flex items-center gap-3 text-left min-w-0">
+                        <img src={p.image || FALLBACK_IMAGE} alt="" className="w-11 h-11 rounded-lg object-cover flex-none bg-surface-container-low" />
+                        <span className="min-w-0">
+                          <span className="block font-semibold hover:text-primary truncate">{p.name}</span>
+                          <span className="flex gap-1 mt-0.5">
+                            {!p.active && <Badge>oculto</Badge>}
+                            {p.badge && <Badge tone="info">{p.badge}</Badge>}
+                          </span>
+                        </span>
+                      </button>
+                    </td>
+                    <td className="py-2.5 pr-3 text-[13px] text-on-surface-variant max-w-[240px]">
+                      <div className="truncate">{categoryLabel(p.categoryId)}</div>
+                      <div className="truncate">
+                        {p.clubIds.length ? clubs.filter((c) => p.clubIds.includes(c.id)).map((c) => c.name).join(", ") : "sem clube"}
+                      </div>
+                    </td>
+                    <td className="py-2.5 pr-3 text-right whitespace-nowrap">
+                      <div className="font-semibold">{money(p.price)}</div>
+                      {p.compareAtPrice !== null && p.compareAtPrice > p.price && (
+                        <s className="text-[12px] text-on-surface-variant">{money(p.compareAtPrice)}</s>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right">
+                      {p.stockQty === null ? <Badge>sem controlo</Badge> : <Badge tone={p.stockQty === 0 ? "bad" : "good"}>{p.stockQty}</Badge>}
+                    </td>
+                    <td className="py-2.5 pr-5">
+                      <div className="flex justify-end">
+                        <IconButton icon={p.active ? "visibility" : "visibility_off"} label={p.active ? "Ocultar na loja" : "Mostrar na loja"} onClick={() => patch(p, { active: !p.active })} />
+                        <IconButton icon="edit" label="Editar" tone="primary" onClick={() => openEdit(p)} />
+                        <IconButton icon="delete" label="Apagar" tone="danger" onClick={() => remove(p)} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
+
+          {/* Phone: cards */}
+          <ul className="md:hidden divide-y divide-outline-variant/40">
+            {shown.map((p) => (
+              <li key={p.id} className={"p-3 flex items-center gap-3 " + (p.active ? "" : "opacity-60")}>
+                <button type="button" onClick={() => openEdit(p)} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+                  <img src={p.image || FALLBACK_IMAGE} alt="" className="w-14 h-14 rounded-xl object-cover flex-none bg-surface-container-low" />
+                  <span className="min-w-0 flex flex-col gap-1">
+                    <span className="font-semibold text-[15px] leading-snug">{p.name}</span>
+                    <span className="flex flex-wrap items-center gap-1.5 text-[13px]">
+                      <strong>{money(p.price)}</strong>
+                      {p.stockQty === null ? <Badge>sem controlo</Badge> : <Badge tone={p.stockQty === 0 ? "bad" : "good"}>{p.stockQty} em stock</Badge>}
+                      {!p.active && <Badge>oculto</Badge>}
+                    </span>
+                  </span>
+                </button>
+                <IconButton icon={p.active ? "visibility" : "visibility_off"} label={p.active ? "Ocultar na loja" : "Mostrar na loja"} onClick={() => patch(p, { active: !p.active })} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {!loading && !error && products.length === 0 && (
-        <p className="text-center text-on-surface-variant py-8">
-          Nenhum produto. Use “Adicionar” para criar o primeiro.
-        </p>
+        <Card>
+          <EmptyState icon="inventory_2" title="Ainda sem produtos">
+            Use “Novo produto” para criar o primeiro.
+          </EmptyState>
+        </Card>
       )}
     </div>
   );
 }
 
-const inputCls =
-  "w-full bg-surface-container-low border-b-2 border-b-outline-variant focus:border-b-primary text-on-surface font-body-md text-body-md px-3 py-2.5 rounded-t-md outline-none transition-colors";
 
-function Field({
-  label,
-  className = "",
-  children,
-}: {
-  label: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className={"flex flex-col gap-1 " + className}>
-      <span className="font-label-md text-label-md text-on-surface">
-        {label}
-      </span>
-      {children}
-    </label>
-  );
-}

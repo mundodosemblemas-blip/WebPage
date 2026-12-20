@@ -14,8 +14,10 @@ import { supabaseAdmin } from "../supabase-admin";
 import {
   PAYMENT_DAYS,
   type Order,
+  type OrderChannel,
   type OrderItem,
   type OrderStatus,
+  type PaymentMethod,
   type ShippingMethod,
 } from "../types";
 
@@ -47,6 +49,8 @@ interface OrderRow {
   shipped_at: string | null;
   delivered_at: string | null;
   lookup_email_sent_at: string | null;
+  channel: string | null;
+  payment_method: string | null;
   edit_token: string;
   created_at: string;
   updated_at: string;
@@ -86,6 +90,8 @@ function rowToOrder(row: OrderRow): Order {
     proofUploadedAt: row.proof_uploaded_at ?? undefined,
     shippedAt: row.shipped_at ?? undefined,
     deliveredAt: row.delivered_at ?? undefined,
+    channel: (row.channel as OrderChannel | null) ?? "site",
+    paymentMethod: (row.payment_method as PaymentMethod | null) ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -231,7 +237,7 @@ export async function verifyEditToken(code: string, token: string): Promise<bool
 export type NewOrder = {
   name?: string;
   club?: string;
-  email: string;
+  email: string; // "" for an order taken by phone from someone without email
   phone: string;
   items: OrderItem[];
   shipping: {
@@ -319,6 +325,22 @@ export async function extendPaymentDeadline(code: string): Promise<Order | null>
     .update({ payment_due_at: due, updated_at: new Date().toISOString() })
     .eq("code", code.trim().toUpperCase())
     .in("status", ["pending", "confirmed"])
+    .select()
+    .maybeSingle();
+  if (error) throw error;
+  return row ? rowToOrder(row as OrderRow) : null;
+}
+
+// Admin-only: where an order came from and how it is paid, for orders the
+// admin enters by hand (phone, WhatsApp, in person).
+export async function setOrderOrigin(
+  code: string,
+  origin: { channel: OrderChannel; paymentMethod: PaymentMethod | null }
+): Promise<Order | null> {
+  const { data: row, error } = await supabaseAdmin()
+    .from(TABLE)
+    .update({ channel: origin.channel, payment_method: origin.paymentMethod, updated_at: new Date().toISOString() })
+    .eq("code", code.trim().toUpperCase())
     .select()
     .maybeSingle();
   if (error) throw error;

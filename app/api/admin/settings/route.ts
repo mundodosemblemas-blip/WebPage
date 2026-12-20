@@ -167,6 +167,15 @@ export async function PUT(request: Request) {
   const patch: Partial<StoreSettings> = {};
   if (body.bank !== undefined) patch.bank = parseBank((body.bank ?? {}) as Record<string, unknown>);
   if (body.contact !== undefined) patch.contact = parseContact((body.contact ?? {}) as Record<string, unknown>);
+  if (body.inventory !== undefined) {
+    const inv = (body.inventory ?? {}) as Record<string, unknown>;
+    const low = Math.floor(Number(inv.lowStockDefault));
+    const cover = Math.floor(Number(inv.coverDays));
+    if (!Number.isFinite(low) || low < 0 || low > 10000 || !Number.isFinite(cover) || cover < 7 || cover > 365) {
+      return NextResponse.json({ error: "Valores de stock inválidos (alerta ≥ 0, cobertura entre 7 e 365 dias)." }, { status: 400 });
+    }
+    patch.inventory = { lowStockDefault: low, coverDays: cover };
+  }
   if (body.pages !== undefined) {
     const pages = parsePages((body.pages ?? {}) as Record<string, unknown>);
     if ("error" in pages) return NextResponse.json({ error: pages.error }, { status: 400 });

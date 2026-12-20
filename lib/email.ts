@@ -302,6 +302,7 @@ export async function sendOrderEmail(
   token: string | null = null,
   settings?: StoreSettings
 ): Promise<{ ok: boolean; skipped?: boolean }> {
+  if (!order.email) return { ok: false, skipped: true }; // taken by phone, no address
   try {
     const content = buildContent(order, event, token, settings ?? (await getSettingsSafe()));
     return send({
@@ -327,6 +328,17 @@ export function emailOrderAfterResponse(order: Order, event: OrderEvent): void {
       console.error("[email] could not queue order email", err);
     }
   });
+}
+
+// A plain message to the admin (stock alerts). Returns { ok }, never throws.
+export async function sendAdminEmail(subject: string, lines: string[]): Promise<{ ok: boolean }> {
+  if (!ADMIN_NOTIFY_EMAIL) return { ok: false };
+  const html =
+    '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;">' +
+    '<h2 style="margin:0 0 12px;">' + escapeHtml(subject) + "</h2>" +
+    lines.map((l) => (l ? '<p style="margin:4px 0;">' + escapeHtml(l) + "</p>" : "<br>")).join("") +
+    "</div>";
+  return send({ to: ADMIN_NOTIFY_EMAIL, subject, text: lines.join("\n"), html });
 }
 
 // Tells the admin a customer sent a proof of transfer, so it gets checked.

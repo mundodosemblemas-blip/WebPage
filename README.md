@@ -80,12 +80,27 @@ Páginas (os modelos marcam com `[ ]` o que só a loja pode dizer, e uma página
 com `[ ]` não pode ser guardada). O botão de WhatsApp aparece quando há um
 número em `/admin` → Loja.
 
-**Admin:** `/admin`, protegido por senha. Gere pedidos (confirmar, marcar como
-pago, ver comprovativo, definir portes, marcar enviado e entregue, prolongar
-prazo, reabrir, cancelar, apagar), produtos e stock, pré-vendas, categorias,
-clubes, a montra, as páginas de ajuda e a loja (dados bancários, contacto,
-entregas). As alterações aparecem
-na loja de imediato.
+**Admin:** `/admin`, protegido por senha, com uma secção por endereço
+(`/admin/pedidos`, `/admin/compras`…), barra lateral no computador e menu no
+telemóvel:
+
+- **Painel** — o que tratar agora, vendas pagas, lucro bruto e margem, custo
+  dos produtos, por receber, valor do stock, gráfico mensal, mais vendidos.
+- **Compras** — encomendas aos fornecedores: preço na moeda do fornecedor com a
+  taxa de câmbio dessa compra, mais frete, alfândega e taxas repartidos pelas
+  unidades (por valor, quantidade ou peso). Mostra o custo real por unidade, a
+  margem, quanto cada compra já recuperou e a projeção. Ao **receber**, as
+  unidades entram no stock. As vendas são atribuídas às compras por ordem de
+  chegada (FIFO), só a compras já recebidas quando o pedido foi feito.
+- **Stock e alertas** — stock baixo, lista de compras (vendas dos últimos 90
+  dias × dias de cobertura + alerta − stock − a caminho), entradas, saídas e
+  contagens com motivo e histórico; e-mail diário quando um produto passa a
+  estar em baixo.
+- **Novo pedido** — pedidos por telefone, WhatsApp ou ao balcão: e-mail
+  opcional, preço por linha editável, pode ficar já pago. Reserva stock como
+  um pedido do site.
+- Pedidos, produtos, pré-vendas, categorias, clubes, montra, páginas e
+  definições da loja.
 
 ## Configuração
 
@@ -99,9 +114,9 @@ na loja de imediato.
      2. publicar o novo código;
      3. correr `migrations/002_lock_down_rls.sql` (fecha o acesso antigo).
      A ordem importa: o 002 corta o acesso de que o código antigo depende.
-     4. correr `003` a `008` por ordem (clubes e campos de produto, tipos
+     4. correr `003` a `009` por ordem (clubes e campos de produto, tipos
         normalizados, fotos no Storage, árvore de categorias, stock e
-        pré-vendas, entrega e pagamento). São aditivas e
+        pré-vendas, entrega e pagamento, compras e stock). São aditivas e
         podem correr com o site no ar — mas sempre **antes** de publicar o
         código que precisa delas.
    - Fotos antigas em `/public`: `node scripts/migrate-public-images.mjs`

@@ -44,7 +44,7 @@ export async function listClubs(
 // A club's slug is a top-level URL (/desbravadores), so it must never shadow
 // one of the site's own pages.
 const RESERVED_SLUGS = new Set([
-  "admin", "api", "produtos", "carrinho", "finalizar", "pedido", "pre-venda",
+  "admin", "api", "ajuda", "produtos", "carrinho", "finalizar", "pedido", "pre-venda",
   "conta", "sitemap.xml", "robots.txt",
 ]);
 

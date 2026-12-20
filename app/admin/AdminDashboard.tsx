@@ -8,8 +8,18 @@ import ClubsPanel from "./ClubsPanel";
 import CategoriesPanel from "./CategoriesPanel";
 import BatchesPanel from "./BatchesPanel";
 import SettingsPanel from "./SettingsPanel";
+import HomePanel from "./HomePanel";
+import PagesPanel from "./PagesPanel";
 
-type Tab = "orders" | "products" | "batches" | "categories" | "clubs" | "settings";
+type Tab =
+  | "orders"
+  | "products"
+  | "batches"
+  | "categories"
+  | "clubs"
+  | "home"
+  | "pages"
+  | "settings";
 
 export default function AdminDashboard() {
   const [tab, setTab] = useState<Tab>("orders");
@@ -53,6 +63,8 @@ export default function AdminDashboard() {
               { id: "batches", label: "Pré-vendas", icon: "schedule" },
               { id: "categories", label: "Categorias", icon: "account_tree" },
               { id: "clubs", label: "Clubes", icon: "groups" },
+              { id: "home", label: "Montra", icon: "web" },
+              { id: "pages", label: "Páginas", icon: "article" },
               { id: "settings", label: "Loja", icon: "storefront" },
             ] as { id: Tab; label: string; icon: string }[]
           ).map((t) => (
@@ -80,6 +92,8 @@ export default function AdminDashboard() {
         {tab === "batches" && <BatchesPanel />}
         {tab === "categories" && <CategoriesPanel />}
         {tab === "clubs" && <ClubsPanel />}
+        {tab === "home" && <HomePanel />}
+        {tab === "pages" && <PagesPanel />}
         {tab === "settings" && <SettingsPanel />}
       </main>
     </div>

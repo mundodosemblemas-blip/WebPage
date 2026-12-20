@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import WhatsAppButton from "./components/WhatsAppButton";
 import { CartProvider } from "@/lib/cart";
+import { getPublicSettings } from "@/lib/db/settings";
+import { whatsappHref } from "@/lib/types";
 import {
   SITE_URL,
   SITE_NAME,
@@ -73,11 +76,20 @@ export const viewport: Viewport = {
   themeColor: "#002D72",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // The WhatsApp button appears once the admin has set a number (Loja tab).
+  let whatsapp: string | null = null;
+  try {
+    const { contact } = await getPublicSettings();
+    whatsapp = whatsappHref(contact.whatsapp, "Olá! Tenho uma pergunta sobre a loja.");
+  } catch {
+    // No button rather than no page.
+  }
+
   return (
     <html lang="pt-PT">
       <head>
@@ -100,6 +112,7 @@ export default function RootLayout({
         {/* The cart lives above every page so it survives navigation. */}
         <CartProvider>
           <div className="app-shell">{children}</div>
+          {whatsapp && <WhatsAppButton href={whatsapp} />}
         </CartProvider>
       </body>
     </html>

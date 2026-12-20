@@ -71,10 +71,20 @@ cliente recebe um e-mail. Corre todos os dias via Vercel Cron
 (`/api/cron/expire-orders`, precisa de `CRON_SECRET`), e também sempre que
 entra um pedido novo ou se abre a lista de pedidos no admin.
 
+**Montra e páginas:** a página inicial (destaque com um botão por clube e as
+secções de produtos) arranja-se sozinha até ser personalizada em `/admin` →
+Montra. As páginas de ajuda vivem em `/ajuda/<página>`: *Envios* e
+*Pagamentos* são geradas a partir dos dados reais da loja; *Trocas*,
+*Privacidade* e *Sobre nós* só existem depois de escritas em `/admin` →
+Páginas (os modelos marcam com `[ ]` o que só a loja pode dizer, e uma página
+com `[ ]` não pode ser guardada). O botão de WhatsApp aparece quando há um
+número em `/admin` → Loja.
+
 **Admin:** `/admin`, protegido por senha. Gere pedidos (confirmar, marcar como
 pago, ver comprovativo, definir portes, marcar enviado e entregue, prolongar
 prazo, reabrir, cancelar, apagar), produtos e stock, pré-vendas, categorias,
-clubes e a loja (dados bancários, contacto, entregas). As alterações aparecem
+clubes, a montra, as páginas de ajuda e a loja (dados bancários, contacto,
+entregas). As alterações aparecem
 na loja de imediato.
 
 ## Configuração
@@ -115,6 +125,7 @@ app/
   [club]/              loja de um clube e as suas categorias
   produtos/            catálogo completo, pesquisa e páginas de produto
   pre-venda/           pré-vendas abertas
+  ajuda/               páginas de ajuda (envios, pagamentos, trocas…)
   carrinho/            carrinho (persistido em localStorage)
   finalizar/           dados de contacto e envio do pedido
   pedido/              consultar e alterar um pedido

@@ -6,6 +6,7 @@ import ProductGallery from "./ProductGallery";
 import ProductCard from "../ProductCard";
 import Breadcrumbs, { type Crumb } from "../../components/Breadcrumbs";
 import ShopHeader from "../../components/ShopHeader";
+import SiteFooter from "../../components/SiteFooter";
 import { getCatalogIndex } from "@/lib/db/catalog-index";
 import { findProduct, searchProducts } from "@/lib/db/products";
 import AvailabilityNote from "../../components/AvailabilityNote";
@@ -175,6 +176,8 @@ export default async function ProdutoPage({ params }: Props) {
           </section>
         )}
       </main>
+
+      <SiteFooter />
     </div>
   );
 }

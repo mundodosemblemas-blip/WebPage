@@ -4,6 +4,7 @@ import Breadcrumbs from "../components/Breadcrumbs";
 import Countdown from "../components/Countdown";
 import PromoStrip from "../components/PromoStrip";
 import ShopHeader from "../components/ShopHeader";
+import SiteFooter from "../components/SiteFooter";
 import ProductCard from "../produtos/ProductCard";
 import { getCatalogIndex } from "@/lib/db/catalog-index";
 import { searchProducts } from "@/lib/db/products";
@@ -116,6 +117,7 @@ export default async function PreVendaPage() {
       </main>
 
       <PromoStrip />
+      <SiteFooter />
     </div>
   );
 }

@@ -219,6 +219,84 @@ export interface ContactDetails {
   whatsapp?: string; // CV number, shown as a WhatsApp link
   email?: string;
   pickupAddress?: string;
+  instagram?: string; // full URL
+  facebook?: string; // full URL
+  legalName?: string; // shown in the footer, e.g. "Mundo de Emblemas, Lda."
+  nif?: string; // tax number, shown in the footer when set
+}
+
+// wa.me link for the shop's WhatsApp, or null when none is set. Accepts the
+// number in any of the usual forms (+238 991 23 45, 9912345, 002389912345).
+export function whatsappHref(number: string | undefined, text?: string): string | null {
+  let digits = (number ?? "").replace(/\D/g, "");
+  if (!digits) return null;
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.length === 7) digits = "238" + digits;
+  return "https://wa.me/" + digits + (text ? "?text=" + encodeURIComponent(text) : "");
+}
+
+// ---------------------------------------------------------------------------
+// The home page ("Montra"), arranged from /admin
+// ---------------------------------------------------------------------------
+
+//   club     — products for one club (ref = club id)
+//   category — one category and its subcategories (ref = category id)
+//   new      — newest products
+//   sale     — products with an old price struck through
+//   preorder — products in an open pre-sale
+//   products — a hand-picked list (productIds)
+export type HomeSectionKind = "club" | "category" | "new" | "sale" | "preorder" | "products";
+
+export interface HomeSection {
+  id: string;
+  kind: HomeSectionKind;
+  ref?: string;
+  productIds?: string[];
+  title?: string; // overrides the automatic title
+  limit: number;
+}
+
+export interface HomeSettings {
+  heroTitle?: string;
+  heroText?: string;
+  heroImage?: string; // Storage URL of a background photo
+  /** Unset = the automatic layout (a row per club, then per category). */
+  sections?: HomeSection[];
+}
+
+export const HOME_SECTION_KINDS: { value: HomeSectionKind; label: string }[] = [
+  { value: "club", label: "Um clube" },
+  { value: "category", label: "Uma categoria" },
+  { value: "new", label: "Novidades" },
+  { value: "sale", label: "Promoções" },
+  { value: "preorder", label: "Pré-venda" },
+  { value: "products", label: "Produtos escolhidos" },
+];
+
+export const MAX_HOME_SECTIONS = 12;
+export const MAX_SECTION_ITEMS = 18;
+
+// ---------------------------------------------------------------------------
+// Help pages (/ajuda/<key>)
+// ---------------------------------------------------------------------------
+
+// "envios" and "pagamentos" are built from the shop's real settings and
+// always exist; their text is an optional introduction. The others exist only
+// once the admin has written them — the shop never publishes a policy it was
+// not given.
+export const HELP_PAGES = [
+  { key: "envios", title: "Envios e entregas", generated: true },
+  { key: "pagamentos", title: "Pagamentos", generated: true },
+  { key: "trocas", title: "Trocas e devoluções", generated: false },
+  { key: "privacidade", title: "Privacidade", generated: false },
+  { key: "sobre", title: "Sobre nós", generated: false },
+] as const;
+
+export type HelpPageKey = (typeof HELP_PAGES)[number]["key"];
+export type PagesContent = Partial<Record<HelpPageKey, string>>;
+
+export function helpHref(key: HelpPageKey): string {
+  return "/ajuda/" + key;
 }
 
 export function hasBankDetails(b: BankDetails | null | undefined): boolean {

@@ -6,6 +6,7 @@ import Link from "next/link";
 import Breadcrumbs, { type Crumb } from "./Breadcrumbs";
 import PromoStrip from "./PromoStrip";
 import ShopHeader from "./ShopHeader";
+import SiteFooter from "./SiteFooter";
 import SortSelect from "./SortSelect";
 import ProductCard from "../produtos/ProductCard";
 import {
@@ -130,6 +131,7 @@ export default function CatalogView(props: CatalogViewProps) {
       </main>
 
       <PromoStrip />
+      <SiteFooter />
     </div>
   );
 }

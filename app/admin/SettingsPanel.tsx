@@ -162,10 +162,16 @@ export default function SettingsPanel() {
         />
       </Card>
 
-      <Card title="Contacto">
+      <Card title="Contacto" hint="O WhatsApp aparece como botão em todas as páginas da loja e no rodapé.">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="WhatsApp" value={contact.whatsapp} onChange={(v) => setContact({ ...contact, whatsapp: v })} placeholder="+238 991 23 45" />
           <Input label="E-mail" value={contact.email} onChange={(v) => setContact({ ...contact, email: v })} />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Input label="Instagram (link)" value={contact.instagram} onChange={(v) => setContact({ ...contact, instagram: v })} placeholder="https://instagram.com/…" />
+          <Input label="Facebook (link)" value={contact.facebook} onChange={(v) => setContact({ ...contact, facebook: v })} placeholder="https://facebook.com/…" />
+          <Input label="Nome legal (rodapé)" value={contact.legalName} onChange={(v) => setContact({ ...contact, legalName: v })} placeholder="Mundo de Emblemas" />
+          <Input label="NIF (rodapé, opcional)" value={contact.nif} onChange={(v) => setContact({ ...contact, nif: v })} />
         </div>
         <Input
           label="Morada para levantamentos"

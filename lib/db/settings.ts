@@ -1,27 +1,36 @@
 import "server-only";
 
-// Shop settings the admin edits from /admin → Loja: bank details for the
-// transfer, and contact details. Small key/value rows (migration 008).
+// Shop settings the admin edits from /admin: bank details for the transfer,
+// contact details, the home page layout and the help pages' text. Small
+// key/value rows in store_settings (migration 008).
 
+import { unstable_cache } from "next/cache";
 import { supabaseAdmin } from "../supabase-admin";
-import type { BankDetails, ContactDetails } from "../types";
+import type { BankDetails, ContactDetails, HomeSettings, PagesContent } from "../types";
 
 const TABLE = "store_settings";
+const KEYS = ["bank", "contact", "home", "pages"] as const;
 
 export interface StoreSettings {
   bank: BankDetails;
   contact: ContactDetails;
+  home: HomeSettings;
+  pages: PagesContent;
 }
 
 export async function getSettings(): Promise<StoreSettings> {
-  const { data, error } = await supabaseAdmin().from(TABLE).select("key, value").in("key", ["bank", "contact"]);
+  const { data, error } = await supabaseAdmin().from(TABLE).select("key, value").in("key", [...KEYS]);
   if (error) throw error;
   const byKey = new Map((data as { key: string; value: unknown }[]).map((r) => [r.key, r.value]));
   return {
     bank: (byKey.get("bank") as BankDetails) ?? {},
     contact: (byKey.get("contact") as ContactDetails) ?? {},
+    home: (byKey.get("home") as HomeSettings) ?? {},
+    pages: (byKey.get("pages") as PagesContent) ?? {},
   };
 }
+
+const EMPTY: StoreSettings = { bank: {}, contact: {}, home: {}, pages: {} };
 
 // For places that must still work if the settings cannot be read (emails,
 // the order page): fall back to empty details rather than failing.
@@ -30,21 +39,34 @@ export async function getSettingsSafe(): Promise<StoreSettings> {
     return await getSettings();
   } catch (err) {
     console.error("[settings] could not load store settings", err);
-    return { bank: {}, contact: {} };
+    return EMPTY;
   }
 }
 
-export async function saveSettings(settings: StoreSettings): Promise<StoreSettings> {
+// What every storefront page shows (footer, WhatsApp button, home page, help
+// pages), cached like the catalog index and cleared by the same
+// refreshStorefront() on save. Bank details are left out: they are read
+// fresh where they are needed (checkout, the order page, emails).
+export const getPublicSettings = unstable_cache(
+  async (): Promise<Omit<StoreSettings, "bank">> => {
+    const { contact, home, pages } = await getSettingsSafe();
+    return { contact, home, pages };
+  },
+  ["public-settings-v1"],
+  { revalidate: 60, tags: ["catalog"] }
+);
+
+// Saves the keys given; the others are left as they are.
+export async function saveSettings(settings: Partial<StoreSettings>): Promise<StoreSettings> {
   const now = new Date().toISOString();
-  const { error } = await supabaseAdmin()
-    .from(TABLE)
-    .upsert(
-      [
-        { key: "bank", value: settings.bank, updated_at: now },
-        { key: "contact", value: settings.contact, updated_at: now },
-      ],
-      { onConflict: "key" }
-    );
-  if (error) throw error;
+  const rows = KEYS.filter((k) => settings[k] !== undefined).map((key) => ({
+    key,
+    value: settings[key],
+    updated_at: now,
+  }));
+  if (rows.length > 0) {
+    const { error } = await supabaseAdmin().from(TABLE).upsert(rows, { onConflict: "key" });
+    if (error) throw error;
+  }
   return getSettings();
 }

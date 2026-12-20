@@ -2,7 +2,7 @@
 -- Run this once on a NEW Supabase project (Dashboard -> SQL Editor -> New query).
 -- For an existing database created from an earlier version, run the files in
 -- supabase/migrations/ instead — this file is the end state, not an upgrade.
--- It matches migrations 001–005 applied in order; keep the two in step.
+-- It matches migrations 001–006 applied in order; keep the two in step.
 --
 -- Access model: the browser (anon role) can read nothing but the active club
 -- list. Every write, and every read of products and orders, goes through a
@@ -46,7 +46,7 @@ alter table public.orders enable row level security;
 
 -- ===========================================================================
 -- CLUBS — the club types (Desbravadores, Aventureiros, Embaixadores).
--- Products point at one; customers browse the catalog by club.
+-- The top of the storefront menu; products link to them via product_clubs.
 -- ===========================================================================
 create table if not exists public.clubs (
   id          text primary key default gen_random_uuid()::text,
@@ -76,6 +76,79 @@ insert into public.clubs (name, slug, sort_order) values
 on conflict do nothing;
 
 -- ===========================================================================
+-- CATEGORIES — the catalog tree. URLs walk it by slug, so a slug only has to
+-- be unique among its siblings: /desbravadores/especialidades/estudo-da-natureza
+-- ===========================================================================
+create table if not exists public.categories (
+  id          text primary key default gen_random_uuid()::text,
+  -- A category with children cannot be deleted; move or delete them first.
+  parent_id   text references public.categories (id) on delete restrict,
+  name        text not null,
+  slug        text not null,
+  active      boolean not null default true,
+  sort_order  integer not null default 0,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  constraint categories_not_own_parent check (parent_id is distinct from id)
+);
+
+create unique index if not exists categories_sibling_slug_key
+  on public.categories (coalesce(parent_id, ''), slug);
+create index if not exists categories_parent_idx on public.categories (parent_id, sort_order);
+
+alter table public.categories enable row level security;
+-- Deliberately no policies: read and written only by the server.
+
+-- Starting tree, modelled on the way clubs actually shop. Empty categories are
+-- never shown in the storefront menu, so seeding them costs nothing: they
+-- appear by themselves once a product is put in them. Readable ids make the
+-- type backfill below simple; categories created in admin get uuids.
+insert into public.categories (id, parent_id, name, slug, sort_order) values
+  ('classes',                 null,                'Classes',                               'classes',                 1),
+
+  ('tiras-e-insignias',       null,                'Tiras e Insígnias',                     'tiras-e-insignias',       2),
+  ('tiras-nome',              'tiras-e-insignias', 'Tiras de nome',                         'tiras-de-nome',           1),
+  ('tiras-clube',             'tiras-e-insignias', 'Tiras de clube',                        'tiras-de-clube',          2),
+  ('tiras-cargo',             'tiras-e-insignias', 'Tiras de cargo',                        'tiras-de-cargo',          3),
+  ('tiras-emblemas',          'tiras-e-insignias', 'Emblemas',                              'emblemas',                4),
+  ('tiras-insignias',         'tiras-e-insignias', 'Insígnias',                             'insignias',               5),
+
+  ('especialidades',          null,                'Especialidades',                        'especialidades',          3),
+  ('esp-artes-manuais',       'especialidades',    'Artes manuais',                         'artes-manuais',           1),
+  ('esp-recreativas',         'especialidades',    'Atividades recreativas',                'atividades-recreativas',  2),
+  ('esp-natureza',            'especialidades',    'Estudo da natureza',                    'estudo-da-natureza',      3),
+  ('esp-ciencia-saude',       'especialidades',    'Ciência e saúde',                       'ciencia-e-saude',         4),
+  ('esp-missionarias',        'especialidades',    'Atividades missionárias e comunitárias', 'missionarias-e-comunitarias', 5),
+  ('esp-domesticas',          'especialidades',    'Habilidades domésticas',                'habilidades-domesticas',  6),
+  ('esp-espirituais',         'especialidades',    'Atividades espirituais',                'atividades-espirituais',  7),
+  ('esp-profissionais',       'especialidades',    'Atividades profissionais',              'atividades-profissionais', 8),
+  ('esp-agricolas',           'especialidades',    'Atividades agrícolas',                  'atividades-agricolas',    9),
+  ('esp-adra',                'especialidades',    'ADRA',                                  'adra',                   10),
+  ('esp-mestrados',           'especialidades',    'Mestrados',                             'mestrados',              11),
+
+  ('clube',                   null,                'Clube',                                 'clube',                   4),
+  ('clube-bandeiras',         'clube',             'Bandeiras',                             'bandeiras',               1),
+  ('clube-bandeirins',        'clube',             'Bandeirins',                            'bandeirins',              2),
+  ('clube-lencos',            'clube',             'Lenços e prendedores',                  'lencos-e-prendedores',    3),
+  ('clube-torcal',            'clube',             'Torçal e apito',                        'torcal-e-apito',          4),
+
+  ('variedades',              null,                'Variedades',                            'variedades',              5),
+  ('var-pins',                'variedades',        'Pins',                                  'pins',                    1),
+  ('var-arganeis',            'variedades',        'Arganéis e prendedores',                'arganeis-e-prendedores',  2),
+  ('var-bones-bolsas',        'variedades',        'Bonés e bolsas',                        'bones-e-bolsas',          3),
+  ('var-acessorios',          'variedades',        'Acessórios',                            'acessorios',              4),
+  ('var-outros',              'variedades',        'Outros',                                'outros',                  5),
+
+  ('uniforme',                null,                'Uniforme',                              'uniforme',                6),
+  ('uni-cintos',              'uniforme',          'Cintos e fivelas',                      'cintos-e-fivelas',        1),
+  ('uni-roupa',               'uniforme',          'Camisas, calças e saias',               'camisas-calcas-e-saias',  2),
+  ('uni-coletes',             'uniforme',          'Coletes',                               'coletes',                 3),
+  ('uni-bones-gala',          'uniforme',          'Bonés de gala',                         'bones-de-gala',           4),
+
+  ('colecionaveis',           null,                'Colecionáveis',                         'colecionaveis',           7)
+on conflict (id) do nothing;
+
+-- ===========================================================================
 -- PRODUCTS — the catalog shown in the storefront.
 -- Managed from /admin so items can be added, edited or hidden without a deploy.
 -- ===========================================================================
@@ -84,10 +157,15 @@ create table if not exists public.products (
   name         text not null,
   slug         text,                          -- URL segment for /produtos/<slug>
   description  text,                          -- shown on the product detail page
+  category_id  text references public.categories (id) on delete set null,
+  price        integer not null default 0,    -- whole CVE (Cape Verdean escudo)
+  compare_at_price integer check (compare_at_price is null or compare_at_price >= 0), -- "was" price
+  badge        text,                          -- card label, e.g. "Mais vendido"
+  image        text,                          -- MAIN photo: Storage URL, /public path or full URL
+  -- LEGACY, superseded by category_id and product_clubs (migration 006). Kept
+  -- until a later migration drops them; the app no longer reads either.
   type         text not null default 'pin'
                  check (type in ('pin', 'emblema', 'cinto', 'insignia', 'outro')),
-  price        integer not null default 0,    -- whole CVE (Cape Verdean escudo)
-  image        text,                          -- MAIN photo: Storage URL, /public path or full URL
   club_id      text references public.clubs (id) on delete set null,
   size         text,                          -- e.g. "25 mm" (public)
   finish       text,                          -- e.g. "Soft enamel, gold" (public)
@@ -99,6 +177,14 @@ create table if not exists public.products (
   sort_order   integer not null default 0,
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now(),
+  -- Lowercased, unaccented name + description for search.
+  search_text  text generated always as (
+    translate(
+      lower(name || ' ' || coalesce(description, '')),
+      'áàâãäéèêëíìîïóòôõöúùûüç',
+      'aaaaaeeeeiiiiooooouuuuc'
+    )
+  ) stored,
   constraint products_costs_non_negative check (
     (cost_usd_50  is null or cost_usd_50  >= 0) and
     (cost_usd_100 is null or cost_usd_100 >= 0) and
@@ -108,23 +194,38 @@ create table if not exists public.products (
 
 create index if not exists products_active_idx on public.products (active, sort_order);
 create index if not exists products_club_idx   on public.products (club_id);
+create index if not exists products_category_idx on public.products (category_id);
 create unique index if not exists products_slug_key
   on public.products (slug) where slug is not null;
 
 -- Seed the original pins (text ids match items stored on existing orders).
-insert into public.products (id, name, slug, type, price, image, sort_order) values
-  ('p01', 'Passarinhos',     'passarinhos',     'pin', 230, '/passarinhos.jpg',           1),
-  ('p02', 'Ovelhinha',       'ovelhinha',       'pin', 230, '/ovelhinha.jpg',             2),
-  ('p03', 'Edificadores',    'edificadores',    'pin', 230, '/edificadores.png',          3),
-  ('p04', 'Luminares',       'luminares',       'pin', 230, '/luminares.png',             4),
-  ('p05', 'Mãos ajudadoras', 'maos-ajudadoras', 'pin', 230, '/maos-ajudadoras.png',       5),
-  ('p06', 'Abelhinhas',      'abelhinhas',      'pin', 230, '/abelhinhas-laboriosas.png', 6)
+insert into public.products (id, name, slug, category_id, price, image, sort_order) values
+  ('p01', 'Passarinhos',     'passarinhos',     'classes', 230, '/passarinhos.jpg',           1),
+  ('p02', 'Ovelhinha',       'ovelhinha',       'classes', 230, '/ovelhinha.jpg',             2),
+  ('p03', 'Edificadores',    'edificadores',    'classes', 230, '/edificadores.png',          3),
+  ('p04', 'Luminares',       'luminares',       'classes', 230, '/luminares.png',             4),
+  ('p05', 'Mãos ajudadoras', 'maos-ajudadoras', 'classes', 230, '/maos-ajudadoras.png',       5),
+  ('p06', 'Abelhinhas',      'abelhinhas',      'classes', 230, '/abelhinhas-laboriosas.png', 6)
 on conflict (id) do nothing;
 
 alter table public.products enable row level security;
 -- Deliberately no anon policy: the row includes supplier costs, and the app
 -- reads the catalog server-side only. If the browser ever needs to query it
 -- directly, expose the public columns through a view rather than the table.
+
+-- ===========================================================================
+-- PRODUCT ↔ CLUB — which clubs a product is for (a product can be for several).
+-- ===========================================================================
+create table if not exists public.product_clubs (
+  product_id  text not null references public.products (id) on delete cascade,
+  club_id     text not null references public.clubs (id)    on delete cascade,
+  primary key (product_id, club_id)
+);
+
+create index if not exists product_clubs_club_idx on public.product_clubs (club_id);
+
+alter table public.product_clubs enable row level security;
+-- Deliberately no policies: server-only.
 
 -- ===========================================================================
 -- PRODUCT IMAGES — extra gallery photos, in display order (main photo excluded).

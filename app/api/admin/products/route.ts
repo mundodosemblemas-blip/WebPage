@@ -1,22 +1,13 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin-auth";
+import { refreshStorefront } from "@/lib/db/catalog-index";
 import { createProduct, listProductsAdmin } from "@/lib/db/products";
-import {
-  MAX_GALLERY_IMAGES,
-  PRODUCT_TYPES,
-  parseGallery,
-  type ProductType,
-} from "@/lib/types";
+import { parseBadge, parseIdList } from "@/lib/product-input";
+import { MAX_GALLERY_IMAGES, parseGallery } from "@/lib/types";
 
 // GET  /api/admin/products — every product, including hidden ones, in the
 //                            admin shape (supplier cost and packing weight).
 // POST /api/admin/products — create one.
-
-function parseType(value: unknown): ProductType {
-  return PRODUCT_TYPES.some((t) => t.value === value)
-    ? (value as ProductType)
-    : "outro";
-}
 
 // A blank input means "not recorded", which is a null column rather than a zero.
 function optionalNumber(value: unknown): number | null {
@@ -83,18 +74,21 @@ export async function POST(request: Request) {
       name,
       slug: optionalText(body.slug),
       description: optionalText(body.description),
-      type: parseType(body.type),
+      categoryId: optionalText(body.categoryId),
+      clubIds: parseIdList(body.clubIds),
       price,
+      compareAtPrice: optionalInt(body.compareAtPrice),
+      badge: parseBadge(body.badge),
       image: optionalText(body.image),
       size: optionalText(body.size),
       finish: optionalText(body.finish),
-      clubId: optionalText(body.clubId),
       costUsd50: optionalNumber(body.costUsd50),
       costUsd100: optionalNumber(body.costUsd100),
       pkgWeightG: optionalInt(body.pkgWeightG),
       active: body.active !== false,
       sortOrder: Number(body.sortOrder) || 0,
     });
+    refreshStorefront();
     return NextResponse.json({ product }, { status: 201 });
   } catch (err) {
     console.error("[api/admin/products] create failed", err);

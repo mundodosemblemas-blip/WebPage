@@ -1,7 +1,7 @@
 "use client";
 
-// The managed club list behind the "Clube" field on products, and the club
-// filter customers can browse by.
+// The club types — Desbravadores, Aventureiros, Embaixadores — that form the
+// top of the storefront menu. A club appears in the menu once it has products.
 
 import { useCallback, useEffect, useState } from "react";
 import type { Club } from "@/lib/types";
@@ -89,7 +89,7 @@ export default function ClubsPanel() {
       !confirm(
         'Apagar o clube "' +
           club.name +
-          '"? Os produtos deste clube não são apagados — ficam apenas sem clube.'
+          '"? Os produtos deste clube não são apagados — apenas deixam de pertencer a ele.'
       )
     )
       return;
@@ -137,7 +137,7 @@ export default function ClubsPanel() {
             id="club-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Clube Estrela do Mar"
+            placeholder="Embaixadores"
             className="flex-1 bg-surface-container-low border-b-2 border-b-outline-variant focus:border-b-primary text-on-surface font-body-md text-body-md px-3 py-2.5 rounded-t-md outline-none transition-colors"
           />
           <button
@@ -200,7 +200,7 @@ export default function ClubsPanel() {
                     {c.name}
                   </div>
                   <div className="font-label-sm text-label-sm text-on-surface-variant truncate">
-                    /produtos?clube={c.slug ?? c.id}
+                    /{c.slug ?? c.id}
                     {!c.active && " · oculto"}
                   </div>
                 </>

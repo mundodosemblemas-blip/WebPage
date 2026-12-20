@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin-auth";
+import { refreshStorefront } from "@/lib/db/catalog-index";
 import { deleteClub, updateClub, type ClubInput } from "@/lib/db/clubs";
 
 // PATCH  /api/admin/clubs/<id> — rename, reorder, hide or show a club
 // DELETE /api/admin/clubs/<id> — remove it
 //
-// Deleting a club does not delete its products: the foreign key is
-// "on delete set null", so those products simply end up with no club.
+// Deleting a club does not delete its products: only their link to this club
+// (product_clubs) goes.
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -40,6 +41,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
     if (!club) {
       return NextResponse.json({ error: "Clube não encontrado." }, { status: 404 });
     }
+    refreshStorefront();
     return NextResponse.json({ club });
   } catch (err) {
     console.error("[api/admin/clubs/id] update failed", err);
@@ -58,6 +60,7 @@ export async function DELETE(_request: Request, { params }: Ctx) {
 
   try {
     await deleteClub(id);
+    refreshStorefront();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[api/admin/clubs/id] delete failed", err);

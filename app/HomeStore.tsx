@@ -1,8 +1,8 @@
 "use client";
 
-// The shop front. Built to read as a storefront rather than a menu: search and
-// cart in the header, a banner, products grouped into category sections, a
-// reassurance strip and a footer.
+// The shop front. Built to read as a storefront rather than a menu: search,
+// cart and the club menu in the header, a banner, a row per club, a row per
+// top-level category, a reassurance strip and a footer.
 
 import Link from "next/link";
 import PromoStrip from "./components/PromoStrip";
@@ -11,47 +11,53 @@ import MarketingBand from "./components/MarketingBand";
 import { HERO_HEADLINE, HERO_SUBLINE } from "@/lib/marketing";
 import ProductCard from "./produtos/ProductCard";
 import {
-  PRODUCT_TYPES,
-  PRODUCT_TYPE_LABEL,
-  type Club,
-  type Product,
-} from "@/lib/types";
+  categoryHref,
+  clubHref,
+  descendantIds,
+  menuTree,
+  type CatalogIndex,
+} from "@/lib/catalog";
+import type { Product } from "@/lib/types";
 
 const CONTACT_EMAIL = "mundodosemblemas@gmail.com";
 
-// How many club showcases to put on the home page.
-const CLUB_SECTIONS = 2;
+// Products per home page row.
+const ROW_SIZE = 12;
 
 export default function HomeStore({
   products,
-  clubs,
+  index,
   failed = false,
 }: {
   products: Product[];
-  clubs: Club[];
+  index: CatalogIndex;
   failed?: boolean;
 }) {
-  // A showcase per club, in the order set in admin. Clubs with no products are
-  // skipped so a section is never empty.
-  const clubSections = clubs
-    .map((c) => ({
-      club: c,
-      items: products.filter((p) => p.clubId === c.id),
-    }))
-    .filter((s) => s.items.length > 0)
-    .slice(0, CLUB_SECTIONS);
+  // A showcase per club, in the order set in admin. The index only lists clubs
+  // that have products, so a section is never empty.
+  const clubSections = index.clubs.map((c) => ({
+    key: "club-" + c.id,
+    title: c.name,
+    href: clubHref(c),
+    items: products.filter((p) => p.clubIds.includes(c.id)),
+  }));
 
-  // Group into sections in the catalog own category order, skipping any
-  // category with nothing in it.
-  const sections = PRODUCT_TYPES.map((t) => ({
-    type: t.value,
-    label: t.label,
-    items: products.filter((p) => p.type === t.value),
-  })).filter((s) => s.items.length > 0);
+  // Then a row per top-level category, in the tree's order, across clubs.
+  const categorySections = menuTree(index, null).map((top) => {
+    const ids = new Set(descendantIds(index.categories, top.id));
+    return {
+      key: "cat-" + top.id,
+      title: top.name,
+      href: categoryHref(null, [top]),
+      items: products.filter((p) => p.categoryId !== null && ids.has(p.categoryId)),
+    };
+  });
+
+  const sections = [...clubSections, ...categorySections].filter((s) => s.items.length > 0);
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-surface text-on-surface">
-      <ShopHeader availableTypes={sections.map((s) => s.type)} />
+      <ShopHeader index={index} />
 
       <main className="flex-1 w-full pb-12">
         {/* Banner */}
@@ -102,18 +108,17 @@ export default function HomeStore({
           </p>
         ) : (
           <>
-            {/* Club showcases first: these are the merchandising rows. */}
-            {clubSections.map((section) => (
+            {sections.map((section) => (
               <section
-                key={section.club.id}
+                key={section.key}
                 className="max-w-5xl mx-auto w-full px-margin-mobile pt-8 flex flex-col gap-4"
               >
                 <div className="flex items-baseline justify-between gap-3 border-b border-outline-variant/40 pb-2">
-                  <h3 className="font-headline-md text-headline-md text-on-surface">
-                    {section.club.name}
-                  </h3>
+                  <h2 className="font-headline-md text-headline-md text-on-surface">
+                    {section.title}
+                  </h2>
                   <Link
-                    href={"/produtos?clube=" + (section.club.slug ?? section.club.id)}
+                    href={section.href}
                     className="flex items-center gap-1 text-primary font-label-md text-label-md hover:underline flex-none"
                   >
                     Ver todos
@@ -123,38 +128,11 @@ export default function HomeStore({
                   </Link>
                 </div>
                 <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
-                  {section.items.slice(0, 12).map((p) => (
+                  {section.items.slice(0, ROW_SIZE).map((p) => (
                     <ProductCard key={p.id} product={p} />
                   ))}
                 </div>
               </section>
-            ))}
-
-            {sections.map((section) => (
-            <section
-              key={section.type}
-              className="max-w-5xl mx-auto w-full px-margin-mobile pt-8 flex flex-col gap-4"
-            >
-              <div className="flex items-baseline justify-between gap-3 border-b border-outline-variant/40 pb-2">
-                <h3 className="font-headline-md text-headline-md text-on-surface">
-                  {PRODUCT_TYPE_LABEL[section.type] ?? section.type}
-                </h3>
-                <Link
-                  href={"/produtos?tipo=" + section.type}
-                  className="flex items-center gap-1 text-primary font-label-md text-label-md hover:underline flex-none"
-                >
-                  Ver todos
-                  <span className="material-symbols-outlined text-[18px]">
-                    chevron_right
-                  </span>
-                </Link>
-              </div>
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
-                {section.items.slice(0, 12).map((p) => (
-                  <ProductCard key={p.id} product={p} />
-                ))}
-              </div>
-            </section>
             ))}
           </>
         )}

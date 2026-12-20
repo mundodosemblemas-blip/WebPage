@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin-auth";
+import { refreshStorefront } from "@/lib/db/catalog-index";
 import { createClub, listClubs } from "@/lib/db/clubs";
 
 // GET  /api/admin/clubs — every club, including hidden ones
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
       active: body.active !== false,
       sortOrder: Number(body.sortOrder) || 0,
     });
+    refreshStorefront();
     return NextResponse.json({ club }, { status: 201 });
   } catch (err) {
     console.error("[api/admin/clubs] create failed", err);

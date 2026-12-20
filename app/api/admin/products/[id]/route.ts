@@ -5,7 +5,9 @@ import {
   updateProduct,
   type ProductInput,
 } from "@/lib/db/products";
-import { MAX_GALLERY_IMAGES, PRODUCT_TYPES, parseGallery } from "@/lib/types";
+import { refreshStorefront } from "@/lib/db/catalog-index";
+import { parseBadge, parseIdList } from "@/lib/product-input";
+import { MAX_GALLERY_IMAGES, parseGallery } from "@/lib/types";
 
 // PATCH  /api/admin/products/<id> — edit a product (partial)
 // DELETE /api/admin/products/<id> — remove it from the catalog
@@ -54,15 +56,18 @@ export async function PATCH(request: Request, { params }: Ctx) {
     }
     patch.price = price;
   }
-  if (body.type !== undefined && PRODUCT_TYPES.some((t) => t.value === body.type)) {
-    patch.type = body.type as ProductInput["type"];
+  if (body.compareAtPrice !== undefined) {
+    const was = optionalNumber(body.compareAtPrice);
+    patch.compareAtPrice = was === null ? null : Math.round(was);
   }
+  if (body.badge !== undefined) patch.badge = parseBadge(body.badge);
+  if (body.categoryId !== undefined) patch.categoryId = optionalText(body.categoryId);
+  if (body.clubIds !== undefined) patch.clubIds = parseIdList(body.clubIds);
   if (body.slug !== undefined) patch.slug = optionalText(body.slug);
   if (body.description !== undefined) patch.description = optionalText(body.description);
   if (body.image !== undefined) patch.image = optionalText(body.image);
   if (body.size !== undefined) patch.size = optionalText(body.size);
   if (body.finish !== undefined) patch.finish = optionalText(body.finish);
-  if (body.clubId !== undefined) patch.clubId = optionalText(body.clubId);
   if (body.costUsd50 !== undefined) patch.costUsd50 = optionalNumber(body.costUsd50);
   if (body.costUsd100 !== undefined) patch.costUsd100 = optionalNumber(body.costUsd100);
   if (body.pkgWeightG !== undefined) {
@@ -87,6 +92,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
     if (!product) {
       return NextResponse.json({ error: "Produto não encontrado." }, { status: 404 });
     }
+    refreshStorefront();
     return NextResponse.json({ product });
   } catch (err) {
     console.error("[api/admin/products/id] update failed", err);
@@ -105,6 +111,7 @@ export async function DELETE(_request: Request, { params }: Ctx) {
 
   try {
     await deleteProduct(id);
+    refreshStorefront();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[api/admin/products/id] delete failed", err);

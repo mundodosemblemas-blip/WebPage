@@ -6,13 +6,24 @@
 // Products
 // ---------------------------------------------------------------------------
 
-export type ProductType = "pin" | "emblema" | "cinto" | "insignia" | "outro";
-
-// A club the items are made for. Managed from /admin.
+// A club type the items are made for: Desbravadores, Aventureiros,
+// Embaixadores. The top level of the storefront menu. Managed from /admin.
 export interface Club {
   id: string;
   name: string;
   slug: string | null;
+  active: boolean;
+  sortOrder: number;
+}
+
+// One node of the catalog tree (Especialidades > Estudo da natureza). The tree
+// is shared by every club; a club's menu shows only the categories that have
+// products for that club. Helpers for walking it live in lib/catalog.ts.
+export interface Category {
+  id: string;
+  parentId: string | null;
+  name: string;
+  slug: string;
   active: boolean;
   sortOrder: number;
 }
@@ -25,19 +36,36 @@ export interface Product {
   name: string;
   slug: string | null; // URL segment; falls back to id when absent
   description: string | null;
-  type: ProductType;
+  categoryId: string | null;
+  clubIds: string[]; // every club this is for; empty = not filed under a club
   price: number; // sale price, whole CVE
+  compareAtPrice: number | null; // "was" price, shown struck through when > price
+  badge: string | null; // short card label, e.g. "Mais vendido"
   image: string | null; // MAIN photo — cards, cart, emails, social previews
   size: string | null; // e.g. "25 mm"
   finish: string | null; // enamel / plating, e.g. "Soft enamel, gold"
-  clubId: string | null;
-  clubName: string | null; // denormalised for display
-  clubSlug: string | null;
   active: boolean;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
 }
+
+// The struck-through price, or null when there is no real discount to show.
+export function wasPrice(p: Pick<Product, "price" | "compareAtPrice">): number | null {
+  return p.compareAtPrice !== null && p.compareAtPrice > p.price ? p.compareAtPrice : null;
+}
+
+// Whole-percent discount for the "-30%" tag, or null.
+export function discountPercent(p: Pick<Product, "price" | "compareAtPrice">): number | null {
+  const was = wasPrice(p);
+  if (was === null) return null;
+  const pct = Math.round((1 - p.price / was) * 100);
+  return pct > 0 ? pct : null;
+}
+
+// Suggestions for the badge field in admin. Any short text is allowed.
+export const BADGE_SUGGESTIONS = ["Mais vendido", "Novo", "Promoção", "Edição limitada", "Últimas unidades"];
+export const MAX_BADGE_LENGTH = 24;
 
 // A single product page: the public shape plus its extra photos. The gallery
 // is only loaded where it is shown, so catalog grids stay light.
@@ -70,55 +98,25 @@ export function parseGallery(value: unknown): string[] | null {
   return valid ? urls : null;
 }
 
-// Stored type values have not always been consistent ("Insignia", "insígnia"),
-// and a mismatched value makes a product unreachable by its own category
-// filter. Everything read from the database goes through here, so casing and
-// accents can never break filtering again.
-export function normalizeProductType(raw: unknown): ProductType {
-  const key = String(raw ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .toLowerCase();
-  return PRODUCT_TYPES.some((t) => t.value === key)
-    ? (key as ProductType)
-    : "outro";
-}
-
-export const PRODUCT_TYPES: { value: ProductType; label: string }[] = [
-  { value: "pin", label: "Pin" },
-  { value: "emblema", label: "Emblema" },
-  { value: "cinto", label: "Cinto" },
-  { value: "insignia", label: "Insígnia" },
-  { value: "outro", label: "Outro" },
-];
-
-export const PRODUCT_TYPE_LABEL: Record<string, string> = Object.fromEntries(
-  PRODUCT_TYPES.map((t) => [t.value, t.label])
-);
-
-// Material 3 container tokens used for the category badge in the storefront.
-export const PRODUCT_TYPE_BADGE: Record<string, string> = {
-  pin: "bg-secondary-container text-on-secondary-container",
-  emblema: "bg-tertiary-container text-on-tertiary",
-  cinto: "bg-primary-container text-on-primary-container",
-  insignia: "bg-secondary-container text-on-secondary-container",
-  outro: "bg-surface-container-high text-on-surface",
-};
-
 // The URL segment for a product. Older rows may have no slug, so the id is the
 // fallback — /produtos/[slug] accepts either.
 export function productHref(p: Pick<Product, "id" | "slug">): string {
   return `/produtos/${p.slug || p.id}`;
 }
 
-// "Mãos ajudadoras" -> "maos-ajudadoras". Accents are stripped via NFD so the
-// slug stays URL-safe without pulling in a dependency.
-export function slugify(input: string): string {
+// Lowercase and strip accents, so "Insígnia" and "insignia" compare equal.
+// Matches the products.search_text column (migration 006).
+export function foldText(input: string): string {
   return input
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+    .toLowerCase();
+}
+
+// "Mãos ajudadoras" -> "maos-ajudadoras". Accents are stripped via NFD so the
+// slug stays URL-safe without pulling in a dependency.
+export function slugify(input: string): string {
+  return foldText(input)
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);

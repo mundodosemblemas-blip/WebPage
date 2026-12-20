@@ -3,57 +3,52 @@ import "server-only";
 // Server-side product access under the service-role key.
 //
 // THE IMPORTANT RULE IN THIS FILE: there are two read paths.
-//   listProducts / findProduct      -> PUBLIC_COLUMNS only, returns Product
-//   listProductsAdmin / findAdmin   -> every column, returns AdminProduct
+//   listProducts / searchProducts / findProduct -> PUBLIC_COLUMNS, returns Product
+//   listProductsAdmin / findAdminProduct        -> every column, returns AdminProduct
 // The public path never selects cost_usd_50, cost_usd_100 or pkg_weight_g, so
 // supplier costs cannot reach a page that is sent to the browser even by
 // accident. Keep it that way when adding fields.
 
+import { PAGE_SIZE, type SortOption } from "../catalog";
 import { removeUnreferencedImages } from "../storage-images";
 import { supabaseAdmin } from "../supabase-admin";
 import {
-  normalizeProductType,
+  foldText,
   slugify,
   type AdminProduct,
   type Product,
   type ProductDetail,
-  type ProductType,
 } from "../types";
 
 const TABLE = "products";
 const IMAGES_TABLE = "product_images";
+const CLUBS_TABLE = "product_clubs";
 
-// Joined so the product page can show the club name without a second query.
-const CLUB_JOIN = "clubs ( id, name, slug )";
+const CLUBS_JOIN = "product_clubs ( club_id )";
 const GALLERY_JOIN = "product_images ( url, sort_order )";
 
 const PUBLIC_COLUMNS =
-  "id, name, slug, description, type, price, image, size, finish, club_id, active, sort_order, created_at, updated_at, " +
-  CLUB_JOIN;
+  "id, name, slug, description, category_id, price, compare_at_price, badge, image, size, finish, active, sort_order, created_at, updated_at, " +
+  CLUBS_JOIN;
 
 // A single product page also needs its gallery; catalog grids do not.
 const DETAIL_COLUMNS = PUBLIC_COLUMNS + ", " + GALLERY_JOIN;
 
-const ADMIN_COLUMNS = "*, " + CLUB_JOIN + ", " + GALLERY_JOIN;
-
-interface ClubJoin {
-  id: string;
-  name: string;
-  slug: string | null;
-}
+const ADMIN_COLUMNS = "*, " + CLUBS_JOIN + ", " + GALLERY_JOIN;
 
 interface ProductRow {
   id: string;
   name: string;
   slug: string | null;
   description: string | null;
-  type: string;
+  category_id: string | null;
   price: number;
+  compare_at_price: number | null;
+  badge: string | null;
   image: string | null;
   size: string | null;
   finish: string | null;
-  club_id: string | null;
-  clubs: ClubJoin | ClubJoin[] | null;
+  product_clubs: { club_id: string }[] | null;
   active: boolean;
   sort_order: number;
   created_at: string;
@@ -83,28 +78,20 @@ function toGallery(rows: GalleryJoin[] | null): string[] {
     .map((r) => r.url);
 }
 
-// PostgREST returns an embedded row as an object, or an array depending on the
-// relationship it infers; normalise both.
-function firstClub(value: ProductRow["clubs"]): ClubJoin | null {
-  if (!value) return null;
-  return Array.isArray(value) ? value[0] ?? null : value;
-}
-
 function rowToProduct(row: ProductRow): Product {
-  const club = firstClub(row.clubs);
   return {
     id: row.id,
     name: row.name,
     slug: row.slug ?? null,
     description: row.description ?? null,
-    type: normalizeProductType(row.type),
+    categoryId: row.category_id ?? null,
+    clubIds: (row.product_clubs ?? []).map((c) => c.club_id),
     price: row.price ?? 0,
+    compareAtPrice: row.compare_at_price ?? null,
+    badge: row.badge ?? null,
     image: row.image ?? null,
     size: row.size ?? null,
     finish: row.finish ?? null,
-    clubId: row.club_id ?? null,
-    clubName: club?.name ?? null,
-    clubSlug: club?.slug ?? null,
     active: row.active,
     sortOrder: row.sort_order ?? 0,
     createdAt: row.created_at,
@@ -133,20 +120,97 @@ function rowToAdminProduct(row: AdminProductRow): AdminProduct {
 // Public reads — safe to pass to a page
 // ---------------------------------------------------------------------------
 
-export async function listProducts(
-  opts: { activeOnly?: boolean; clubSlug?: string } = {}
-): Promise<Product[]> {
+// The whole catalog in one go. For places that genuinely need every product
+// (pricing an order, the sitemap, the home page rows); listing pages use
+// searchProducts, which pages on the server.
+export async function listProducts(opts: { activeOnly?: boolean } = {}): Promise<Product[]> {
   let query = supabaseAdmin()
     .from(TABLE)
     .select(PUBLIC_COLUMNS)
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
   if (opts.activeOnly) query = query.eq("active", true);
-  if (opts.clubSlug) query = query.eq("clubs.slug", opts.clubSlug);
 
   const { data, error } = await query;
   if (error) throw error;
   return (data as unknown as ProductRow[]).map(rowToProduct);
+}
+
+export interface ProductSearch {
+  clubId?: string | null;
+  /** A category and its descendants; null/undefined = any category. */
+  categoryIds?: string[] | null;
+  query?: string;
+  sort?: SortOption;
+  page?: number; // 1-based
+  pageSize?: number;
+  excludeId?: string;
+}
+
+// Active products only, filtered, sorted and paged by the database, so a
+// category page costs the same whether the catalog has 10 products or 2,000.
+export async function searchProducts(
+  opts: ProductSearch
+): Promise<{ items: Product[]; total: number }> {
+  const pageSize = opts.pageSize ?? PAGE_SIZE;
+  const page = Math.max(1, opts.page ?? 1);
+
+  const build = () => {
+    // The club filter goes through an aliased inner join, so product_clubs
+    // itself still lists every club the product belongs to.
+    const columns = opts.clubId
+      ? PUBLIC_COLUMNS + ", club_filter:product_clubs!inner ( club_id )"
+      : PUBLIC_COLUMNS;
+    let q = supabaseAdmin().from(TABLE).select(columns, { count: "exact" }).eq("active", true);
+    if (opts.clubId) q = q.eq("club_filter.club_id", opts.clubId);
+    if (opts.categoryIds) q = q.in("category_id", opts.categoryIds);
+    if (opts.excludeId) q = q.neq("id", opts.excludeId);
+
+    // Every word must appear somewhere in the name or description. Each word is
+    // its own filter value (never part of a filter string), with the LIKE
+    // wildcards stripped so they match literally-nothing rather than anything.
+    const words = foldText(opts.query ?? "")
+      .replace(/[%_*\\]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 6);
+    for (const w of words) q = q.ilike("search_text", "%" + w.slice(0, 40) + "%");
+
+    switch (opts.sort ?? "relevancia") {
+      case "novidades":
+        q = q.order("created_at", { ascending: false });
+        break;
+      case "preco-asc":
+        q = q.order("price", { ascending: true });
+        break;
+      case "preco-desc":
+        q = q.order("price", { ascending: false });
+        break;
+      case "nome":
+        break;
+      default:
+        q = q.order("sort_order", { ascending: true });
+    }
+    // Name, then id, as tie-breakers so paging is stable.
+    return q.order("name", { ascending: true }).order("id", { ascending: true });
+  };
+
+  const from = (page - 1) * pageSize;
+  const { data, error, count } = await build().range(from, from + pageSize - 1);
+
+  // Asking for a page past the end is "range not satisfiable" in PostgREST.
+  // Report it as an empty page with the real total, so the caller can link
+  // back to a page that exists.
+  if (error && error.code === "PGRST103") {
+    const { count: total, error: countError } = await build().range(0, 0);
+    if (countError) throw countError;
+    return { items: [], total: total ?? 0 };
+  }
+  if (error) throw error;
+  return {
+    items: (data as unknown as ProductRow[]).map(rowToProduct),
+    total: count ?? 0,
+  };
 }
 
 // Detail pages are addressed by slug, but older rows may not have one, so the
@@ -174,6 +238,21 @@ export async function findProduct(slugOrId: string): Promise<ProductDetail | nul
   return null;
 }
 
+// What the menu needs to know about every active product: where it is filed.
+export async function listProductPlacements(): Promise<
+  { categoryId: string | null; clubIds: string[] }[]
+> {
+  const { data, error } = await supabaseAdmin()
+    .from(TABLE)
+    .select("category_id, " + CLUBS_JOIN)
+    .eq("active", true);
+  if (error) throw error;
+  return (data as unknown as Pick<ProductRow, "category_id" | "product_clubs">[]).map((r) => ({
+    categoryId: r.category_id ?? null,
+    clubIds: (r.product_clubs ?? []).map((c) => c.club_id),
+  }));
+}
+
 // ---------------------------------------------------------------------------
 // Admin reads — include supplier cost and packing weight. Callers must be
 // behind the admin session check.
@@ -189,29 +268,6 @@ export async function listProductsAdmin(): Promise<AdminProduct[]> {
   return (data as unknown as AdminProductRow[]).map(rowToAdminProduct);
 }
 
-// ---------------------------------------------------------------------------
-// Writes — admin only
-// ---------------------------------------------------------------------------
-
-export type ProductInput = {
-  name: string;
-  slug?: string | null;
-  description?: string | null;
-  type: ProductType;
-  price: number; // sale price, whole CVE
-  image?: string | null;
-  size?: string | null;
-  finish?: string | null;
-  clubId?: string | null;
-  costUsd50?: number | null;
-  costUsd100?: number | null;
-  pkgWeightG?: number | null;
-  /** Extra photos, in display order. Replaces the whole gallery when given. */
-  gallery?: string[];
-  active?: boolean;
-  sortOrder?: number;
-};
-
 async function findAdminProduct(id: string): Promise<AdminProduct | null> {
   const { data, error } = await supabaseAdmin()
     .from(TABLE)
@@ -221,6 +277,32 @@ async function findAdminProduct(id: string): Promise<AdminProduct | null> {
   if (error) throw error;
   return data ? rowToAdminProduct(data as unknown as AdminProductRow) : null;
 }
+
+// ---------------------------------------------------------------------------
+// Writes — admin only
+// ---------------------------------------------------------------------------
+
+export type ProductInput = {
+  name: string;
+  slug?: string | null;
+  description?: string | null;
+  categoryId?: string | null;
+  /** Replaces the product's whole club list when given. */
+  clubIds?: string[];
+  price: number; // sale price, whole CVE
+  compareAtPrice?: number | null;
+  badge?: string | null;
+  image?: string | null;
+  size?: string | null;
+  finish?: string | null;
+  costUsd50?: number | null;
+  costUsd100?: number | null;
+  pkgWeightG?: number | null;
+  /** Extra photos, in display order. Replaces the whole gallery when given. */
+  gallery?: string[];
+  active?: boolean;
+  sortOrder?: number;
+};
 
 // Sets a product's gallery to exactly these URLs, in this order.
 async function replaceGallery(productId: string, urls: string[]): Promise<void> {
@@ -232,6 +314,20 @@ async function replaceGallery(productId: string, urls: string[]): Promise<void> 
   const inserted = await db
     .from(IMAGES_TABLE)
     .insert(urls.map((url, i) => ({ product_id: productId, url, sort_order: i })));
+  if (inserted.error) throw inserted.error;
+}
+
+// Sets the clubs a product is for to exactly this list.
+async function replaceClubs(productId: string, clubIds: string[]): Promise<void> {
+  const db = supabaseAdmin();
+  const cleared = await db.from(CLUBS_TABLE).delete().eq("product_id", productId);
+  if (cleared.error) throw cleared.error;
+  const unique = Array.from(new Set(clubIds));
+  if (unique.length === 0) return;
+
+  const inserted = await db
+    .from(CLUBS_TABLE)
+    .insert(unique.map((club_id) => ({ product_id: productId, club_id })));
   if (inserted.error) throw inserted.error;
 }
 
@@ -273,12 +369,13 @@ export async function createProduct(data: ProductInput): Promise<AdminProduct> {
       name: data.name,
       slug,
       description: data.description ?? null,
-      type: data.type,
+      category_id: data.categoryId ?? null,
       price: data.price,
+      compare_at_price: data.compareAtPrice ?? null,
+      badge: data.badge ?? null,
       image: data.image ?? null,
       size: data.size ?? null,
       finish: data.finish ?? null,
-      club_id: data.clubId ?? null,
       cost_usd_50: data.costUsd50 ?? null,
       cost_usd_100: data.costUsd100 ?? null,
       pkg_weight_g: data.pkgWeightG ?? null,
@@ -290,6 +387,7 @@ export async function createProduct(data: ProductInput): Promise<AdminProduct> {
   if (error) throw error;
 
   const id = (row as { id: string }).id;
+  if (data.clubIds && data.clubIds.length > 0) await replaceClubs(id, data.clubIds);
   if (data.gallery && data.gallery.length > 0) await replaceGallery(id, data.gallery);
   return (await findAdminProduct(id)) as AdminProduct;
 }
@@ -303,12 +401,13 @@ export async function updateProduct(
   };
   if (patch.name !== undefined) update.name = patch.name;
   if (patch.description !== undefined) update.description = patch.description ?? null;
-  if (patch.type !== undefined) update.type = patch.type;
+  if (patch.categoryId !== undefined) update.category_id = patch.categoryId ?? null;
   if (patch.price !== undefined) update.price = patch.price;
+  if (patch.compareAtPrice !== undefined) update.compare_at_price = patch.compareAtPrice ?? null;
+  if (patch.badge !== undefined) update.badge = patch.badge ?? null;
   if (patch.image !== undefined) update.image = patch.image ?? null;
   if (patch.size !== undefined) update.size = patch.size ?? null;
   if (patch.finish !== undefined) update.finish = patch.finish ?? null;
-  if (patch.clubId !== undefined) update.club_id = patch.clubId ?? null;
   if (patch.costUsd50 !== undefined) update.cost_usd_50 = patch.costUsd50 ?? null;
   if (patch.costUsd100 !== undefined) update.cost_usd_100 = patch.costUsd100 ?? null;
   if (patch.pkgWeightG !== undefined) update.pkg_weight_g = patch.pkgWeightG ?? null;
@@ -333,6 +432,7 @@ export async function updateProduct(
   if (error) throw error;
   if (!row) return null;
 
+  if (patch.clubIds !== undefined) await replaceClubs(id, patch.clubIds);
   if (patch.gallery !== undefined) await replaceGallery(id, patch.gallery);
 
   if (before) await cleanUpPhotos([before.image, ...before.gallery]);
@@ -342,8 +442,8 @@ export async function updateProduct(
 export async function deleteProduct(id: string): Promise<void> {
   const before = await findAdminProduct(id);
 
-  // Gallery rows go with the product (on delete cascade); the files do not,
-  // so they are cleaned up explicitly afterwards.
+  // Gallery and club rows go with the product (on delete cascade); the photo
+  // files do not, so they are cleaned up explicitly afterwards.
   const { error } = await supabaseAdmin().from(TABLE).delete().eq("id", id);
   if (error) throw error;
 

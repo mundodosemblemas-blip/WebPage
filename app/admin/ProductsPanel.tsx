@@ -7,27 +7,31 @@
 // edited — those fields are stripped from every public query, so they never
 // reach the storefront.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ImageManager, { type Photos } from "./ImageManager";
+import { ancestry, buildTree, descendantIds, flattenTree } from "@/lib/catalog";
 import {
+  BADGE_SUGGESTIONS,
   FALLBACK_IMAGE,
-  PRODUCT_TYPES,
-  PRODUCT_TYPE_LABEL,
+  MAX_BADGE_LENGTH,
+  foldText,
   formatCVE,
   type AdminProduct,
+  type Category,
   type Club,
-  type ProductType,
 } from "@/lib/types";
 
 interface FormState {
   name: string;
   slug: string;
   description: string;
-  type: ProductType;
-  clubId: string;
+  categoryId: string;
+  clubIds: string[];
   size: string;
   finish: string;
   price: string;
+  compareAtPrice: string;
+  badge: string;
   costUsd50: string;
   costUsd100: string;
   pkgWeightG: string;
@@ -41,11 +45,13 @@ function emptyForm(): FormState {
     name: "",
     slug: "",
     description: "",
-    type: "pin",
-    clubId: "",
+    categoryId: "",
+    clubIds: [],
     size: "",
     finish: "",
     price: "",
+    compareAtPrice: "",
+    badge: "",
     costUsd50: "",
     costUsd100: "",
     pkgWeightG: "",
@@ -64,11 +70,13 @@ function toForm(p: AdminProduct): FormState {
     name: p.name,
     slug: p.slug ?? "",
     description: p.description ?? "",
-    type: p.type,
-    clubId: p.clubId ?? "",
+    categoryId: p.categoryId ?? "",
+    clubIds: p.clubIds,
     size: p.size ?? "",
     finish: p.finish ?? "",
     price: String(p.price),
+    compareAtPrice: numToField(p.compareAtPrice),
+    badge: p.badge ?? "",
     costUsd50: numToField(p.costUsd50),
     costUsd100: numToField(p.costUsd100),
     pkgWeightG: numToField(p.pkgWeightG),
@@ -87,8 +95,11 @@ function formatUSD(n: number | null): string {
 export default function ProductsPanel() {
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [clubs, setClubs] = useState<Club[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [filterText, setFilterText] = useState("");
+  const [filterCategory, setFilterCategory] = useState("");
 
   // null = closed, "new" = create, otherwise a product id
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -125,10 +136,11 @@ export default function ProductsPanel() {
     setLoading(true);
     setError("");
     try {
-      // Clubs are needed for the picker, so both load together.
-      const [pRes, cRes] = await Promise.all([
+      // Clubs and categories are needed for the pickers, so all load together.
+      const [pRes, cRes, catRes] = await Promise.all([
         fetch("/api/admin/products"),
         fetch("/api/admin/clubs"),
+        fetch("/api/admin/categories"),
       ]);
       const pData = await pRes.json();
       if (!pRes.ok) {
@@ -137,6 +149,7 @@ export default function ProductsPanel() {
       }
       setProducts(pData.products);
       if (cRes.ok) setClubs((await cRes.json()).clubs ?? []);
+      if (catRes.ok) setCategories((await catRes.json()).categories ?? []);
     } catch {
       setError("Falha de ligação.");
     } finally {
@@ -147,6 +160,30 @@ export default function ProductsPanel() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const categoryRows = useMemo(() => flattenTree(buildTree(categories)), [categories]);
+
+  function categoryLabel(id: string | null): string {
+    if (!id) return "Sem categoria";
+    const path = ancestry(categories, id);
+    return path.length ? path.map((c) => c.name).join(" › ") : "Categoria apagada";
+  }
+
+  // The list filter: by name, and by category (its subcategories included).
+  const shown = useMemo(() => {
+    const needle = foldText(filterText.trim());
+    const inCategory =
+      filterCategory === "none"
+        ? null
+        : filterCategory
+          ? new Set(descendantIds(categories, filterCategory))
+          : undefined;
+    return products.filter((p) => {
+      if (inCategory === null && p.categoryId) return false;
+      if (inCategory && !(p.categoryId && inCategory.has(p.categoryId))) return false;
+      return !needle || foldText(p.name).includes(needle);
+    });
+  }, [products, categories, filterText, filterCategory]);
 
   function openNew() {
     discardUnusedUploads();
@@ -172,6 +209,9 @@ export default function ProductsPanel() {
     if (!name) return setFormError("Informe o nome.");
     if (!Number.isFinite(price) || price < 0)
       return setFormError("Preço de venda inválido.");
+    const was = form.compareAtPrice.trim() === "" ? null : Number(form.compareAtPrice);
+    if (was !== null && (!Number.isFinite(was) || was <= price))
+      return setFormError("O preço antigo tem de ser maior que o preço de venda (ou ficar vazio).");
 
     // Empty strings are sent through as-is: the server reads them as "clear
     // this column", which is how a cost is removed once entered.
@@ -179,8 +219,10 @@ export default function ProductsPanel() {
       name,
       slug: form.slug.trim(),
       description: form.description.trim(),
-      type: form.type,
-      clubId: form.clubId,
+      categoryId: form.categoryId,
+      clubIds: form.clubIds,
+      compareAtPrice: form.compareAtPrice.trim(),
+      badge: form.badge.trim(),
       size: form.size.trim(),
       finish: form.finish.trim(),
       price: Math.round(price),
@@ -310,38 +352,67 @@ export default function ProductsPanel() {
             />
           </Field>
 
-          <div className="flex gap-3">
-            <Field label="Tipo" className="flex-1">
-              <select
-                value={form.type}
-                onChange={(e) =>
-                  setForm({ ...form, type: e.target.value as ProductType })
-                }
-                className={inputCls}
-              >
-                {PRODUCT_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Clube" className="flex-1">
-              <select
-                value={form.clubId}
-                onChange={(e) => setForm({ ...form, clubId: e.target.value })}
-                className={inputCls}
-              >
-                <option value="">— Sem clube —</option>
-                {clubs.map((c) => (
-                  <option key={c.id} value={c.id}>
+          <Field label="Categoria">
+            <select
+              value={form.categoryId}
+              onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+              className={inputCls}
+            >
+              <option value="">— Sem categoria —</option>
+              {categoryRows.map(({ node, depth }) => (
+                <option key={node.id} value={node.id}>
+                  {"\u00a0\u00a0\u00a0".repeat(depth) + node.name}
+                  {node.active ? "" : " (oculta)"}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="font-label-md text-label-md text-on-surface mb-1">
+              Clubes{" "}
+              <span className="font-label-sm text-label-sm text-on-surface-variant">
+                (pode escolher vários)
+              </span>
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {clubs.map((c) => {
+                const checked = form.clubIds.includes(c.id);
+                return (
+                  <label
+                    key={c.id}
+                    className={
+                      "flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer font-body-md text-body-md transition-colors " +
+                      (checked
+                        ? "border-primary bg-primary-container/40 text-on-surface"
+                        : "border-outline-variant/50 text-on-surface-variant")
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          clubIds: e.target.checked
+                            ? [...form.clubIds, c.id]
+                            : form.clubIds.filter((id) => id !== c.id),
+                        })
+                      }
+                      className="w-4 h-4 accent-primary"
+                    />
                     {c.name}
                     {c.active ? "" : " (oculto)"}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
+                  </label>
+                );
+              })}
+            </div>
+            {form.clubIds.length === 0 && (
+              <span className="font-label-sm text-label-sm text-on-surface-variant">
+                Sem clube, o produto só aparece em “Todos os produtos” e nas pesquisas.
+              </span>
+            )}
+          </fieldset>
 
           <div className="flex gap-3">
             <Field label="Tamanho" className="flex-1">
@@ -403,15 +474,44 @@ export default function ProductsPanel() {
             </div>
           </fieldset>
 
-          <Field label="Preço de venda (CVE)">
+          <div className="flex gap-3">
+            <Field label="Preço de venda (CVE)" className="flex-1">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: e.target.value })}
+                className={inputCls}
+              />
+            </Field>
+            <Field label="Preço antigo (riscado)" className="flex-1">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={form.compareAtPrice}
+                onChange={(e) => setForm({ ...form, compareAtPrice: e.target.value })}
+                placeholder="vazio = sem promoção"
+                className={inputCls}
+              />
+            </Field>
+          </div>
+
+          <Field label="Etiqueta no cartão (opcional)">
             <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={form.price}
-              onChange={(e) => setForm({ ...form, price: e.target.value })}
+              value={form.badge}
+              onChange={(e) => setForm({ ...form, badge: e.target.value })}
+              list="badge-suggestions"
+              maxLength={MAX_BADGE_LENGTH}
+              placeholder="Mais vendido, Novo…"
               className={inputCls}
             />
+            <datalist id="badge-suggestions">
+              {BADGE_SUGGESTIONS.map((b) => (
+                <option key={b} value={b} />
+              ))}
+            </datalist>
           </Field>
 
           <Field label="Descrição (aparece na página do produto)">
@@ -506,9 +606,42 @@ export default function ProductsPanel() {
         </div>
       )}
 
+      {!loading && !error && products.length > 0 && (
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="search"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            placeholder="Procurar por nome…"
+            aria-label="Procurar produtos"
+            className={inputCls + " flex-1"}
+          />
+          <select
+            value={filterCategory}
+            onChange={(e) => setFilterCategory(e.target.value)}
+            aria-label="Filtrar por categoria"
+            className={inputCls + " sm:w-60"}
+          >
+            <option value="">Todas as categorias</option>
+            <option value="none">Sem categoria</option>
+            {categoryRows.map(({ node, depth }) => (
+              <option key={node.id} value={node.id}>
+                {"\u00a0\u00a0\u00a0".repeat(depth) + node.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {!loading && !error && shown.length !== products.length && (
+        <p className="font-label-sm text-label-sm text-on-surface-variant">
+          {shown.length} de {products.length} produtos
+        </p>
+      )}
+
       {!loading &&
         !error &&
-        products.map((p) => (
+        shown.map((p) => (
           <div
             key={p.id}
             className={
@@ -532,12 +665,19 @@ export default function ProductsPanel() {
                 {p.name}
               </div>
               <div className="font-label-sm text-label-sm text-on-surface-variant truncate">
-                {PRODUCT_TYPE_LABEL[p.type] ?? p.type}
-                {p.clubName ? " · " + p.clubName : ""}
+                {categoryLabel(p.categoryId)}
+                {" · "}
+                {p.clubIds.length
+                  ? clubs.filter((c) => p.clubIds.includes(c.id)).map((c) => c.name).join(", ")
+                  : "sem clube"}
+                {p.badge ? " · «" + p.badge + "»" : ""}
                 {p.size ? " · " + p.size : ""}
                 {p.gallery.length > 0 ? " · " + (p.gallery.length + 1) + " fotos" : ""}
                 {" · "}
                 {formatCVE(p.price)}
+                {p.compareAtPrice !== null && p.compareAtPrice > p.price
+                  ? " (antes " + formatCVE(p.compareAtPrice) + ")"
+                  : ""}
                 {!p.active && " · oculto"}
               </div>
               {/* Internal figures, admin-only. */}

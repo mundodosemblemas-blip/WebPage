@@ -1,41 +1,110 @@
 import type { Metadata } from "next";
-import Storefront from "./Storefront";
-import { listClubs } from "@/lib/db/clubs";
-import { listProducts } from "@/lib/db/products";
-import type { Club, Product } from "@/lib/types";
+import { permanentRedirect } from "next/navigation";
+import CatalogView from "../components/CatalogView";
+import { getCatalogIndex } from "@/lib/db/catalog-index";
+import { searchProducts } from "@/lib/db/products";
+import {
+  ancestry,
+  clubHref,
+  descendantIds,
+  parsePage,
+  parseSort,
+  type SortOption,
+} from "@/lib/catalog";
+
+// The whole catalog across clubs, and where the header search lands:
+//   /produtos                         everything
+//   /produtos?q=insignia              search
+//   /produtos?categoria=<id>          one category, every club
+// Club shops live at /<club> instead.
 
 export const metadata: Metadata = {
-  title: "Loja",
+  title: "Todos os produtos",
   description:
-    "Pins, emblemas, cintos e insígnias dos Aventureiros. Escolha os seus produtos e faça a pré-encomenda online.",
+    "Pins, emblemas, insígnias e materiais para Desbravadores, Aventureiros e Embaixadores. Encomende online e receba na sua ilha.",
   alternates: { canonical: "/produtos" },
 };
 
-// Re-read the catalog at most once a minute. Admin edits appear quickly without
-// every visitor triggering a database query.
-export const revalidate = 60;
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export default async function ProdutosPage() {
-  // Fetched on the server so the grid is already in the HTML on first paint,
-  // which matters on the slow mobile connections most customers are on.
-  // listProducts selects the public columns only — supplier cost and packing
-  // weight are never part of what reaches the browser.
-  let products: Product[] = [];
-  let clubs: Club[] = [];
+// Where links from before the category tree pointed. ?tipo=<type> mapped onto
+// these categories in migration 006.
+const LEGACY_TYPE_CATEGORY: Record<string, string> = {
+  pin: "var-pins",
+  emblema: "tiras-emblemas",
+  insignia: "tiras-insignias",
+  cinto: "uni-cintos",
+  outro: "var-outros",
+};
+
+function first(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value ?? "").trim();
+}
+
+export default async function ProdutosPage({ searchParams }: Props) {
+  const sp = await searchParams;
+  const index = await getCatalogIndex();
+
+  // Old links: /produtos?clube=<slug> and /produtos?tipo=<type>.
+  const legacyClub = first(sp.clube);
+  if (legacyClub) {
+    const club = index.clubs.find((c) => c.slug === legacyClub || c.id === legacyClub);
+    permanentRedirect(club ? clubHref(club) : "/produtos");
+  }
+  const legacyType = first(sp.tipo);
+  if (legacyType) {
+    const id = LEGACY_TYPE_CATEGORY[legacyType];
+    permanentRedirect(id ? "/produtos?categoria=" + id : "/produtos");
+  }
+
+  const query = first(sp.q).slice(0, 80);
+  const categoryId = first(sp.categoria);
+  const sort = parseSort(sp.ordem);
+  const page = parsePage(sp.pagina);
+
+  // An unknown or hidden category falls back to the full catalog.
+  const category = index.categories.find((c) => c.id === categoryId) ?? null;
+  const path = category ? ancestry(index.categories, category.id) : [];
+
+  let items: Awaited<ReturnType<typeof searchProducts>>["items"] = [];
+  let total = 0;
   let failed = false;
-
   try {
-    [products, clubs] = await Promise.all([
-      listProducts({ activeOnly: true }),
-      listClubs({ activeOnly: true }),
-    ]);
+    ({ items, total } = await searchProducts({
+      categoryIds: category ? descendantIds(index.categories, category.id) : null,
+      query,
+      sort,
+      page,
+    }));
   } catch (err) {
-    // A database problem must not fail the build or, worse, render as a
-    // convincing "we have nothing for sale". Say so honestly instead; the page
-    // revalidates within the minute and recovers on its own.
+    // A database problem must not render as a convincing "we have nothing for
+    // sale". Say so honestly instead.
     console.error("[produtos] could not load the catalog", err);
     failed = true;
   }
 
-  return <Storefront products={products} clubs={clubs} failed={failed} />;
+  const hrefFor = (s: SortOption, n: number) => {
+    const qs = new URLSearchParams();
+    if (query) qs.set("q", query);
+    if (category) qs.set("categoria", category.id);
+    if (s !== "relevancia") qs.set("ordem", s);
+    if (n > 1) qs.set("pagina", String(n));
+    const str = qs.toString();
+    return "/produtos" + (str ? "?" + str : "");
+  };
+
+  return (
+    <CatalogView
+      index={index}
+      club={null}
+      path={path}
+      query={query}
+      sort={sort}
+      page={page}
+      items={items}
+      total={total}
+      failed={failed}
+      hrefFor={hrefFor}
+    />
+  );
 }

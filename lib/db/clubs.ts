@@ -1,7 +1,7 @@
 import "server-only";
 
-// The managed club list. Products point at a club, and customers can browse
-// the catalog by club.
+// The club types (Desbravadores, Aventureiros, Embaixadores) — the top level of
+// the storefront menu. A product can be for several (product_clubs).
 
 import { supabaseAdmin } from "../supabase-admin";
 import { slugify, type Club } from "../types";
@@ -41,8 +41,16 @@ export async function listClubs(
   return (data as ClubRow[]).map(rowToClub);
 }
 
+// A club's slug is a top-level URL (/desbravadores), so it must never shadow
+// one of the site's own pages.
+const RESERVED_SLUGS = new Set([
+  "admin", "api", "produtos", "carrinho", "finalizar", "pedido", "pre-venda",
+  "conta", "sitemap.xml", "robots.txt",
+]);
+
 async function uniqueSlug(desired: string, excludeId?: string): Promise<string> {
-  const base = slugify(desired) || "clube";
+  let base = slugify(desired) || "clube";
+  if (RESERVED_SLUGS.has(base)) base = "clube-" + base;
   for (let n = 1; n < 50; n++) {
     const candidate = n === 1 ? base : base + "-" + n;
     const { data, error } = await supabaseAdmin()
@@ -104,8 +112,8 @@ export async function updateClub(
   return row ? rowToClub(row as ClubRow) : null;
 }
 
-// Products referencing this club have their club_id set to null by the foreign
-// key (on delete set null), so deleting a club never deletes products.
+// Deleting a club removes its product_clubs rows (on delete cascade), never the
+// products themselves.
 export async function deleteClub(id: string): Promise<void> {
   const { error } = await supabaseAdmin().from(TABLE).delete().eq("id", id);
   if (error) throw error;

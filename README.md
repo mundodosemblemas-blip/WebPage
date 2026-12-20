@@ -1,16 +1,29 @@
 # Mundo dos Emblemas
 
-Loja online de pins, emblemas, cintos e insígnias dos Aventureiros, para clubes
-de Cabo Verde. Os clientes escolhem produtos, enviam o pedido e podem alterá-lo
+Loja online de materiais para Desbravadores, Aventureiros e Embaixadores em
+Cabo Verde. Os clientes escolhem produtos, enviam o pedido e podem alterá-lo
 até nós o confirmarmos.
 
 Next.js 15 (App Router) · React 19 · TypeScript · Tailwind · Supabase.
 
 ## Como funciona
 
-**Cliente:** `/produtos` (loja) → `/produtos/<slug>` (produto) → `/carrinho` →
-`/finalizar` (contacto e envio) → e-mail de confirmação com link para
-`/pedido/<código>`.
+**Catálogo:** os **clubes** (Desbravadores, Aventureiros, Embaixadores) são o
+topo do menu; dentro de cada um, uma **árvore de categorias** partilhada
+(Especialidades › Estudo da natureza…). Um produto tem uma categoria e um ou
+mais clubes. O menu só mostra clubes e categorias com produtos ativos.
+
+| URL | Página |
+| --- | --- |
+| `/<clube>` | loja de um clube, ex. `/desbravadores` |
+| `/<clube>/<categoria>/<sub>` | uma categoria nesse clube |
+| `/produtos` | tudo; `?q=` pesquisa, `?categoria=<id>` filtra |
+| `/produtos/<slug>` | um produto |
+
+Listagens ordenam (`?ordem=`) e paginam (`?pagina=`, 24 por página) no servidor.
+
+**Cliente:** loja → produto → `/carrinho` → `/finalizar` (contacto e envio) →
+e-mail de confirmação com link para `/pedido/<código>`.
 
 **Estados do pedido:**
 
@@ -24,7 +37,8 @@ Confirmar um pedido em `/admin` é o que fecha a janela de edição do cliente.
 A regra é imposta no servidor (`lib/db/orders.ts`), não apenas na interface.
 
 **Admin:** `/admin`, protegido por senha. Gere pedidos (confirmar, reabrir,
-cancelar, apagar) e o catálogo de produtos.
+cancelar, apagar), produtos, categorias e clubes. As alterações ao catálogo
+aparecem na loja de imediato.
 
 ## Configuração
 
@@ -38,9 +52,10 @@ cancelar, apagar) e o catálogo de produtos.
      2. publicar o novo código;
      3. correr `migrations/002_lock_down_rls.sql` (fecha o acesso antigo).
      A ordem importa: o 002 corta o acesso de que o código antigo depende.
-     4. correr `003` a `005` por ordem (clubes e campos de produto, tipos
-        normalizados, fotos no Storage). São aditivas e podem correr com o
-        site no ar.
+     4. correr `003` a `006` por ordem (clubes e campos de produto, tipos
+        normalizados, fotos no Storage, árvore de categorias). São aditivas e
+        podem correr com o site no ar — mas sempre **antes** de publicar o
+        código que precisa delas.
    - Fotos antigas em `/public`: `node scripts/migrate-public-images.mjs`
      mostra o plano; `--apply` move-as para o Storage.
 4. `npm run dev`
@@ -59,7 +74,8 @@ depois de responderem — não existe nenhuma rota pública para enviar e-mails.
 
 ```
 app/
-  produtos/            loja e páginas de produto
+  [club]/              loja de um clube e as suas categorias
+  produtos/            catálogo completo, pesquisa e páginas de produto
   carrinho/            carrinho (persistido em localStorage)
   finalizar/           dados de contacto e envio do pedido
   pedido/              consultar e alterar um pedido
@@ -67,6 +83,7 @@ app/
   api/                 rotas de servidor (única via de escrita)
 lib/
   types.ts             tipos e helpers partilhados (cliente e servidor)
+  catalog.ts           árvore de categorias, URLs, ordenação (cliente e servidor)
   cart.tsx             contexto do carrinho
   db/                  acesso à base de dados (apenas servidor)
   admin-auth.ts        sessão de admin

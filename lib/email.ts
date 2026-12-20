@@ -8,13 +8,22 @@ import { after } from "next/server";
 import nodemailer from "nodemailer";
 import { getEditToken } from "./db/orders";
 import { SITE_URL } from "./site";
-import { formatCVE, orderCount, orderTotal, type Order } from "./types";
+import {
+  formatCVE,
+  formatDateTime,
+  isAwaitingPayment,
+  orderCount,
+  orderTotal,
+  type Order,
+  type OrderItem,
+} from "./types";
 
 // created   — the customer just placed it, and can still edit it
 // updated   — the customer changed it themselves
 // confirmed — the admin approved it; editing is now closed
 // cancelled — the admin cancelled it
-export type OrderEvent = "created" | "updated" | "confirmed" | "cancelled";
+// expired   — cancelled automatically: not paid within the payment window
+export type OrderEvent = "created" | "updated" | "confirmed" | "cancelled" | "expired";
 
 const GMAIL_USER = process.env.GMAIL_USER;
 const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD;
@@ -49,6 +58,7 @@ const HEADING: Record<OrderEvent, string> = {
   updated: "Pedido atualizado",
   confirmed: "Pedido confirmado",
   cancelled: "Pedido cancelado",
+  expired: "Pedido cancelado — prazo de pagamento",
 };
 
 // What the customer can do next, which depends entirely on whether the order is
@@ -61,7 +71,26 @@ const INTRO: Record<OrderEvent, string> = {
     "O seu pedido foi confirmado e já não pode ser alterado online. " +
     "Se precisar de mudar alguma coisa, fale connosco.",
   cancelled: "O seu pedido foi cancelado.",
+  expired:
+    "Não recebemos o pagamento dentro do prazo, por isso o pedido foi cancelado " +
+    "e os produtos voltaram a ficar disponíveis. Se já pagou, ou se ainda quer " +
+    "os produtos, responda a este e-mail.",
 };
+
+// The deadline sentence, while the order is still waiting for the transfer.
+function paymentNote(order: Order): string | null {
+  if (!order.paymentDueAt || !isAwaitingPayment(order)) return null;
+  return (
+    "Pagamento por transferência bancária até " +
+    formatDateTime(order.paymentDueAt) +
+    ". Sem pagamento até lá, o pedido é cancelado automaticamente."
+  );
+}
+
+// "(pré-venda: Campori 2027)" after a line filled from a pre-sale batch.
+function lineNote(it: OrderItem): string {
+  return it.source === "batch" ? " (pré-venda" + (it.batchName ? ": " + it.batchName : "") + ")" : "";
+}
 
 // The direct link back into the order. Only included while the order is still
 // editable — once it is confirmed or cancelled the page is read-only anyway.
@@ -83,6 +112,7 @@ function buildContent(order: Order, event: OrderEvent, token: string | null) {
     (it) =>
       "- " +
       (it.name ?? it.pinId) +
+      lineNote(it) +
       " x " +
       it.qty +
       " = " +
@@ -92,6 +122,7 @@ function buildContent(order: Order, event: OrderEvent, token: string | null) {
     heading,
     "",
     INTRO[event],
+    ...(paymentNote(order) ? ["", paymentNote(order) as string] : []),
     "",
     "Código do pedido: " + order.code,
     "",
@@ -109,6 +140,7 @@ function buildContent(order: Order, event: OrderEvent, token: string | null) {
       (it) =>
         '<tr><td style="padding:8px 0;border-bottom:1px solid #eee;color:#1a1c1d;">' +
         escapeHtml(it.name ?? it.pinId) +
+        (lineNote(it) ? '<span style="color:#7a5b00;">' + escapeHtml(lineNote(it)) + "</span>" : "") +
         '<span style="color:#777;"> x ' +
         it.qty +
         "</span></td>" +
@@ -138,6 +170,11 @@ function buildContent(order: Order, event: OrderEvent, token: string | null) {
     '<p style="margin:0 0 16px;color:#555;">' +
     INTRO[event] +
     "</p>" +
+    (paymentNote(order)
+      ? '<p style="margin:0 0 16px;padding:10px 12px;background:#fff6dc;border-radius:8px;color:#3d2e00;">' +
+        escapeHtml(paymentNote(order) as string) +
+        "</p>"
+      : "") +
     '<div style="background:#eef3ff;border:1px dashed #002D72;border-radius:12px;padding:14px;text-align:center;margin-bottom:16px;">' +
     '<div style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#777;">Código do pedido</div>' +
     '<div style="font-size:24px;font-weight:800;color:#002D72;letter-spacing:0.05em;">' +

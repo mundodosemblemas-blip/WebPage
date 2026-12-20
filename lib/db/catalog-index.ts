@@ -1,25 +1,33 @@
 import "server-only";
 
 // The catalog index behind the storefront menu and the category pages: the
-// clubs and categories worth showing, and how many products sit under each.
+// clubs and categories worth showing, how many products sit under each, and
+// the pre-sale batches open right now.
 //
 // It is read on every storefront page, so it is cached for a minute, and the
 // admin routes clear the cache on every catalog write (refreshStorefront), so
 // an edit shows up on the next page load rather than up to a minute later.
+// Orders refresh it too, since they move stock.
 
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { ALL_CLUBS, ancestry, type CatalogIndex } from "../catalog";
+import { listOpenBatches } from "./batches";
 import { listCategories } from "./categories";
 import { listClubs } from "./clubs";
 import { listProductPlacements } from "./products";
 
 const CATALOG_TAG = "catalog";
 
+// Bump the version in the cache key whenever the CatalogIndex shape changes:
+// Vercel keeps cached entries across deploys, and an old-shaped index would
+// otherwise be served to new code.
+
 async function buildIndex(): Promise<CatalogIndex> {
-  const [clubs, allCategories, placements] = await Promise.all([
+  const [clubs, allCategories, placements, batches] = await Promise.all([
     listClubs({ activeOnly: true }),
     listCategories(),
     listProductPlacements(),
+    listOpenBatches(),
   ]);
 
   // A category is shown only if it and every category above it are active —
@@ -51,15 +59,16 @@ async function buildIndex(): Promise<CatalogIndex> {
     clubs: clubs.filter((c) => (clubTotals.get(c.id) ?? 0) > 0),
     categories: visible,
     counts,
+    batches,
   };
 }
 
-export const getCatalogIndex = unstable_cache(buildIndex, ["catalog-index"], {
+export const getCatalogIndex = unstable_cache(buildIndex, ["catalog-index-v2"], {
   revalidate: 60,
   tags: [CATALOG_TAG],
 });
 
-// Call after any admin write to products, categories or clubs.
+// Call after any write to products, categories, clubs, batches or stock.
 export function refreshStorefront(): void {
   revalidateTag(CATALOG_TAG);
   revalidatePath("/", "layout");

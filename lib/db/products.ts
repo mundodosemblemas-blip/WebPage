@@ -28,7 +28,7 @@ const CLUBS_JOIN = "product_clubs ( club_id )";
 const GALLERY_JOIN = "product_images ( url, sort_order )";
 
 const PUBLIC_COLUMNS =
-  "id, name, slug, description, category_id, price, compare_at_price, badge, image, size, finish, active, sort_order, created_at, updated_at, " +
+  "id, name, slug, description, category_id, price, compare_at_price, badge, stock_qty, image, size, finish, active, sort_order, created_at, updated_at, " +
   CLUBS_JOIN;
 
 // A single product page also needs its gallery; catalog grids do not.
@@ -45,6 +45,7 @@ interface ProductRow {
   price: number;
   compare_at_price: number | null;
   badge: string | null;
+  stock_qty: number | null;
   image: string | null;
   size: string | null;
   finish: string | null;
@@ -89,6 +90,7 @@ function rowToProduct(row: ProductRow): Product {
     price: row.price ?? 0,
     compareAtPrice: row.compare_at_price ?? null,
     badge: row.badge ?? null,
+    stockQty: row.stock_qty ?? null,
     image: row.image ?? null,
     size: row.size ?? null,
     finish: row.finish ?? null,
@@ -145,6 +147,8 @@ export interface ProductSearch {
   page?: number; // 1-based
   pageSize?: number;
   excludeId?: string;
+  /** Only these products (e.g. the ones in a pre-sale batch). */
+  productIds?: string[];
 }
 
 // Active products only, filtered, sorted and paged by the database, so a
@@ -165,6 +169,7 @@ export async function searchProducts(
     if (opts.clubId) q = q.eq("club_filter.club_id", opts.clubId);
     if (opts.categoryIds) q = q.in("category_id", opts.categoryIds);
     if (opts.excludeId) q = q.neq("id", opts.excludeId);
+    if (opts.productIds) q = q.in("id", opts.productIds.length ? opts.productIds : [""]);
 
     // Every word must appear somewhere in the name or description. Each word is
     // its own filter value (never part of a filter string), with the LIKE
@@ -292,6 +297,8 @@ export type ProductInput = {
   price: number; // sale price, whole CVE
   compareAtPrice?: number | null;
   badge?: string | null;
+  /** Available to sell; null = not tracked. Orders adjust it themselves. */
+  stockQty?: number | null;
   image?: string | null;
   size?: string | null;
   finish?: string | null;
@@ -373,6 +380,7 @@ export async function createProduct(data: ProductInput): Promise<AdminProduct> {
       price: data.price,
       compare_at_price: data.compareAtPrice ?? null,
       badge: data.badge ?? null,
+      stock_qty: data.stockQty ?? null,
       image: data.image ?? null,
       size: data.size ?? null,
       finish: data.finish ?? null,
@@ -405,6 +413,7 @@ export async function updateProduct(
   if (patch.price !== undefined) update.price = patch.price;
   if (patch.compareAtPrice !== undefined) update.compare_at_price = patch.compareAtPrice ?? null;
   if (patch.badge !== undefined) update.badge = patch.badge ?? null;
+  if (patch.stockQty !== undefined) update.stock_qty = patch.stockQty ?? null;
   if (patch.image !== undefined) update.image = patch.image ?? null;
   if (patch.size !== undefined) update.size = patch.size ?? null;
   if (patch.finish !== undefined) update.finish = patch.finish ?? null;

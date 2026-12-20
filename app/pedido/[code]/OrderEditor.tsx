@@ -11,19 +11,39 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import StoreHeader from "../../components/StoreHeader";
+import { availabilityOf, maxOrderQty } from "@/lib/catalog";
 import {
   FALLBACK_IMAGE,
   ORDER_STATUS_BADGE,
   ORDER_STATUS_LABEL,
   formatCVE,
+  formatDateTime,
+  isAwaitingPayment,
   isCustomerEditable,
+  type OpenBatch,
   type Order,
+  type OrderItem,
   type Product,
 } from "@/lib/types";
 
+// Where a saved line is being filled from, in the customer's words.
+function sourceNote(it: OrderItem | undefined): string | null {
+  if (it?.source === "batch") return "Pré-venda" + (it.batchName ? " · " + it.batchName : "");
+  if (it?.source === "stock") return "Em stock";
+  return null;
+}
+
 type Draft = Record<string, number>; // productId -> qty
 
-function Editor({ code, products }: { code: string; products: Product[] }) {
+function Editor({
+  code,
+  products,
+  batches,
+}: {
+  code: string;
+  products: Product[];
+  batches: OpenBatch[];
+}) {
   const token = useSearchParams().get("token") ?? "";
 
   const [order, setOrder] = useState<Order | null>(null);
@@ -34,6 +54,7 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
   const [saveError, setSaveError] = useState("");
   const [saved, setSaved] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [stockIssue, setStockIssue] = useState<{ productId: string; available: number; message: string } | null>(null);
 
   const applyOrder = useCallback((o: Order) => {
     setOrder(o);
@@ -86,6 +107,7 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
         price: it.price ?? product?.price ?? 0,
         image: product?.image ?? null,
         qty: draft[it.pinId] ?? 0,
+        note: sourceNote(it),
       };
     });
 
@@ -100,6 +122,7 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
           price: p?.price ?? 0,
           image: p?.image ?? null,
           qty: draft[id],
+          note: null as string | null,
         };
       });
 
@@ -130,6 +153,7 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
     if (!order || saving) return;
     setSaving(true);
     setSaveError("");
+    setStockIssue(null);
     try {
       const res = await fetch("/api/orders/" + encodeURIComponent(code), {
         method: "PATCH",
@@ -142,6 +166,16 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
         }),
       });
       const data = await res.json();
+
+      // Someone else bought the last units. Nothing was saved.
+      if (res.status === 409 && data.error === "insufficient") {
+        setStockIssue({
+          productId: data.productId,
+          available: Number(data.available) || 0,
+          message: data.message ?? "Um dos produtos já não tem stock suficiente.",
+        });
+        return;
+      }
 
       // The admin confirmed it while this page was open.
       if (res.status === 409) {
@@ -222,9 +256,30 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
             {order.status === "confirmed" &&
               "Este pedido foi confirmado e já não pode ser alterado online. Fale connosco para qualquer mudança."}
             {order.status === "cancelled" &&
-              "Este pedido foi cancelado. Se foi engano, fale connosco."}
+              (order.cancelReason === "expired"
+                ? "Este pedido foi cancelado porque o pagamento não chegou dentro do prazo, e os produtos voltaram a ficar disponíveis. Se já pagou, fale connosco."
+                : "Este pedido foi cancelado. Se foi engano, fale connosco.")}
           </p>
         </div>
+
+        {order.paidAt ? (
+          <div className="bg-primary-container text-on-primary-container rounded-xl px-4 py-3 font-label-md text-label-md flex items-center gap-2">
+            <span className="material-symbols-outlined text-[20px]">paid</span>
+            Pagamento recebido em {formatDateTime(order.paidAt)}. Obrigado!
+          </div>
+        ) : (
+          isAwaitingPayment(order) &&
+          order.paymentDueAt && (
+            <div className="bg-secondary-fixed/50 border border-secondary-fixed-dim/60 rounded-xl p-4 flex gap-3 items-start">
+              <span className="material-symbols-outlined text-secondary">payments</span>
+              <p className="font-body-md text-body-md text-on-surface">
+                Os produtos estão reservados para si. Pague por transferência
+                bancária até <strong>{formatDateTime(order.paymentDueAt)}</strong>;
+                sem pagamento até lá, o pedido é cancelado automaticamente.
+              </p>
+            </div>
+          )
+        )}
 
         {saved && (
           <div className="bg-primary-container text-on-primary-container rounded-xl px-4 py-3 font-label-md text-label-md flex items-center gap-2">
@@ -260,6 +315,7 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
                   </div>
                   <div className="font-label-sm text-label-sm text-on-surface-variant">
                     {formatCVE(line.price)} cada
+                    {line.note && <span className="text-secondary"> · {line.note}</span>}
                   </div>
                 </div>
 
@@ -322,6 +378,7 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
               <div className="bg-surface-container-lowest rounded-xl tactile-shadow p-4 flex flex-col gap-4">
                 {products
                   .filter((p) => (draft[p.id] ?? 0) === 0)
+                  .filter((p) => maxOrderQty(availabilityOf(p, batches)) > 0)
                   .map((p) => (
                     <div key={p.id} className="flex items-center gap-3">
                       <div className="w-12 h-12 rounded-lg bg-surface-container-low overflow-hidden flex-none">
@@ -338,6 +395,9 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
                         </div>
                         <div className="font-label-sm text-label-sm text-on-surface-variant">
                           {formatCVE(p.price)}
+                          {availabilityOf(p, batches).kind === "preorder" && (
+                            <span className="text-secondary"> · Pré-venda</span>
+                          )}
                         </div>
                       </div>
                       <button
@@ -377,6 +437,20 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
           {saveError && (
             <p className="text-error font-label-sm text-label-sm">{saveError}</p>
           )}
+          {stockIssue && (
+            <div className="bg-error-container text-on-error-container rounded-xl px-3 py-2 flex items-center gap-3">
+              <span className="font-label-sm text-label-sm flex-1">{stockIssue.message}</span>
+              <button
+                onClick={() => {
+                  setQty(stockIssue.productId, stockIssue.available);
+                  setStockIssue(null);
+                }}
+                className="font-label-md text-label-md underline whitespace-nowrap"
+              >
+                {stockIssue.available > 0 ? "Ajustar para " + stockIssue.available : "Retirar"}
+              </button>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-4">
             <div className="flex flex-col">
               <span className="font-label-sm text-label-sm text-on-surface-variant">
@@ -414,7 +488,11 @@ function Editor({ code, products }: { code: string; products: Product[] }) {
 }
 
 // useSearchParams needs a Suspense boundary for static rendering.
-export default function OrderEditor(props: { code: string; products: Product[] }) {
+export default function OrderEditor(props: {
+  code: string;
+  products: Product[];
+  batches: OpenBatch[];
+}) {
   return (
     <Suspense fallback={<div className="min-h-[100dvh] bg-surface" />}>
       <Editor {...props} />

@@ -61,6 +61,10 @@ export async function PATCH(request: Request, { params }: Ctx) {
     patch.compareAtPrice = was === null ? null : Math.round(was);
   }
   if (body.badge !== undefined) patch.badge = parseBadge(body.badge);
+  if (body.stockQty !== undefined) {
+    const stock = optionalNumber(body.stockQty);
+    patch.stockQty = stock === null ? null : Math.round(stock);
+  }
   if (body.categoryId !== undefined) patch.categoryId = optionalText(body.categoryId);
   if (body.clubIds !== undefined) patch.clubIds = parseIdList(body.clubIds);
   if (body.slug !== undefined) patch.slug = optionalText(body.slug);

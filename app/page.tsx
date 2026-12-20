@@ -10,7 +10,7 @@ export const revalidate = 60;
 
 export default async function HomePage() {
   let products: Product[] = [];
-  let index: CatalogIndex = { clubs: [], categories: [], counts: {} };
+  let index: CatalogIndex = { clubs: [], categories: [], counts: {}, batches: [] };
   let failed = false;
 
   try {

@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import {
+  InsufficientStockError,
   OrderLockedError,
   findByCode,
   updateOrderAsCustomer,
   verifyEditToken,
 } from "@/lib/db/orders";
 import { listProducts } from "@/lib/db/products";
+import { refreshStorefront } from "@/lib/db/catalog-index";
 import { emailOrderAfterResponse } from "@/lib/email";
+import { insufficientStockResponse } from "@/lib/stock-errors";
 import { ORDER_STATUS_LABEL, type OrderItem } from "@/lib/types";
 
 // GET   /api/orders/<code>?token=... — read one order
@@ -86,13 +89,18 @@ export async function PATCH(request: Request, { params }: Ctx) {
   }
 
   try {
-    const order = await updateOrderAsCustomer(code, { items });
+    const order = await updateOrderAsCustomer(code, items);
     if (!order) {
       return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
     }
     emailOrderAfterResponse(order, "updated");
+    refreshStorefront(); // stock moved
     return NextResponse.json({ order });
   } catch (err) {
+    if (err instanceof InsufficientStockError) {
+      const name = byId.get(err.productId)?.name ?? snapshots.get(err.productId)?.name;
+      return insufficientStockResponse(err, name);
+    }
     if (err instanceof OrderLockedError) {
       const label = ORDER_STATUS_LABEL[err.orderStatus] ?? err.orderStatus;
       return NextResponse.json(

@@ -8,7 +8,8 @@ import Breadcrumbs, { type Crumb } from "../../components/Breadcrumbs";
 import ShopHeader from "../../components/ShopHeader";
 import { getCatalogIndex } from "@/lib/db/catalog-index";
 import { findProduct, searchProducts } from "@/lib/db/products";
-import { ancestry, categoryHref, clubHref, descendantIds } from "@/lib/catalog";
+import AvailabilityNote from "../../components/AvailabilityNote";
+import { ancestry, availabilityOf, categoryHref, clubHref, descendantIds } from "@/lib/catalog";
 import {
   discountPercent,
   formatCVE,
@@ -68,6 +69,7 @@ export default async function ProdutoPage({ params }: Props) {
   const related = await findRelated(product, path.map((c) => c.id), index.categories);
   const was = wasPrice(product);
   const discount = discountPercent(product);
+  const availability = availabilityOf(product, index.batches);
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-surface text-on-surface">
@@ -120,7 +122,9 @@ export default async function ProdutoPage({ params }: Props) {
               </div>
             </div>
 
-            <AddToCart product={product} />
+            <AvailabilityNote availability={availability} />
+
+            <AddToCart product={product} availability={availability} />
 
             <p className="font-label-sm text-label-sm text-on-surface-variant">
               O pagamento é feito por transferência bancária depois de
@@ -165,7 +169,7 @@ export default async function ProdutoPage({ params }: Props) {
             </h2>
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
               {related.map((p) => (
-                <ProductCard key={p.id} product={p} />
+                <ProductCard key={p.id} product={p} availability={availabilityOf(p, index.batches)} />
               ))}
             </div>
           </section>

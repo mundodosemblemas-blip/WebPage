@@ -223,6 +223,21 @@ export default function ShopHeader({
           >
             Todos os produtos
           </Link>
+          {index.batches.length > 0 && (
+            <Link
+              href="/pre-venda"
+              onMouseEnter={() => setOpenClubId(null)}
+              className={
+                "px-3 py-2.5 font-label-md text-label-md whitespace-nowrap border-b-2 -mb-px flex items-center gap-1 " +
+                (pathname === "/pre-venda"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-secondary hover:text-on-surface")
+              }
+            >
+              <span className="material-symbols-outlined text-[18px]">schedule</span>
+              Pré-venda
+            </Link>
+          )}
           <Link
             href="/pedido"
             onMouseEnter={() => setOpenClubId(null)}
@@ -370,6 +385,11 @@ function MobileDrawer({
           <DrawerLink href="/produtos" strong>
             Todos os produtos
           </DrawerLink>
+          {index.batches.length > 0 && (
+            <DrawerLink href="/pre-venda" strong>
+              Pré-venda
+            </DrawerLink>
+          )}
           <DrawerLink href="/pedido" strong>
             O meu pedido
           </DrawerLink>

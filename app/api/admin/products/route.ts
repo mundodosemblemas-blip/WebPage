@@ -78,6 +78,7 @@ export async function POST(request: Request) {
       clubIds: parseIdList(body.clubIds),
       price,
       compareAtPrice: optionalInt(body.compareAtPrice),
+      stockQty: optionalInt(body.stockQty),
       badge: parseBadge(body.badge),
       image: optionalText(body.image),
       size: optionalText(body.size),

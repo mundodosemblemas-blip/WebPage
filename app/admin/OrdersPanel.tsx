@@ -1,35 +1,29 @@
 "use client";
 
 // Admin order list. Confirming an order is the action that closes the customer
-// edit window, so it is the primary control here.
+// edit window, so it is the primary control here. Recording the transfer
+// ("Marcar como pago") is the other: an order not marked paid by its deadline
+// is cancelled automatically and its stock released.
 
 import { useCallback, useEffect, useState } from "react";
 import {
   ORDER_STATUSES,
   ORDER_STATUS_BADGE,
   ORDER_STATUS_LABEL,
+  PAYMENT_DAYS,
   formatCVE,
+  formatDateTime as formatDate,
+  isAwaitingPayment,
   orderCount,
   orderTotal,
   type Order,
   type OrderStatus,
 } from "@/lib/types";
 
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("pt-PT", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
-}
+// "unpaid" is worked out here rather than by the API: it cuts across statuses.
+type Filter = "all" | "unpaid" | OrderStatus;
 
-type Filter = "all" | OrderStatus;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export default function OrdersPanel() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -43,14 +37,16 @@ export default function OrdersPanel() {
     setLoading(true);
     setError("");
     try {
-      const qs = which === "all" ? "" : "?status=" + which;
+      const qs = which === "all" || which === "unpaid" ? "" : "?status=" + which;
       const res = await fetch("/api/admin/orders" + qs);
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Não foi possível carregar os pedidos.");
         return;
       }
-      setOrders(data.orders);
+      setOrders(
+        which === "unpaid" ? (data.orders as Order[]).filter(isAwaitingPayment) : data.orders
+      );
     } catch {
       setError("Falha de ligação.");
     } finally {
@@ -67,17 +63,35 @@ export default function OrdersPanel() {
   async function changeStatus(code: string, status: OrderStatus) {
     const label = (ORDER_STATUS_LABEL[status] ?? status).toLowerCase();
     if (!confirm("Marcar o pedido " + code + " como " + label + "?")) return;
+    await patch(code, { status });
+  }
 
+  async function setPaid(o: Order, paid: boolean) {
+    const question = paid
+      ? "Confirmar que o pagamento do pedido " + o.code + " (" + formatCVE(orderTotal(o)) + ") chegou?"
+      : "Desmarcar o pagamento do pedido " + o.code + "? Volta a contar o prazo de pagamento.";
+    if (!confirm(question)) return;
+    await patch(o.code, { paid });
+  }
+
+  async function extend(o: Order) {
+    if (!confirm("Dar mais " + PAYMENT_DAYS + " dias, a contar de agora, para pagar o pedido " + o.code + "?")) return;
+    await patch(o.code, { extendPayment: true });
+  }
+
+  async function patch(code: string, body: Record<string, unknown>) {
     setWorking(code);
     try {
       const res = await fetch("/api/admin/orders/" + code, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error ?? "Não foi possível atualizar o pedido.");
+        // A 409 "insufficient" (reopening an order whose stock has been sold
+        // since) comes with a ready-made message.
+        alert(data.message ?? data.error ?? "Não foi possível atualizar o pedido.");
         return;
       }
       setOrders((list) =>
@@ -112,6 +126,7 @@ export default function OrdersPanel() {
   const grandTotal = orders.reduce((s, o) => s + orderTotal(o), 0);
   const grandItems = orders.reduce((s, o) => s + orderCount(o), 0);
   const pendingCount = orders.filter((o) => o.status === "pending").length;
+  const unpaidCount = orders.filter(isAwaitingPayment).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -119,13 +134,14 @@ export default function OrdersPanel() {
       <div className="flex flex-wrap gap-3">
         <Stat label="Pedidos" value={String(orders.length)} />
         <Stat label="Por confirmar" value={String(pendingCount)} />
+        <Stat label="Por pagar" value={String(unpaidCount)} />
         <Stat label="Itens" value={String(grandItems)} />
         <Stat label="Total" value={formatCVE(grandTotal)} />
       </div>
 
       {/* Status filter */}
       <div className="flex gap-2 overflow-x-auto pb-1">
-        {([{ value: "all", label: "Todos" }, ...ORDER_STATUSES] as {
+        {([{ value: "all", label: "Todos" }, { value: "unpaid", label: "Por pagar" }, ...ORDER_STATUSES] as {
           value: Filter;
           label: string;
         }[]).map((s) => (
@@ -200,8 +216,11 @@ export default function OrdersPanel() {
                         (ORDER_STATUS_BADGE[o.status] ?? "")
                       }
                     >
-                      {ORDER_STATUS_LABEL[o.status] ?? o.status}
+                      {o.status === "cancelled" && o.cancelReason === "expired"
+                        ? "Expirado"
+                        : ORDER_STATUS_LABEL[o.status] ?? o.status}
                     </span>
+                    <PaymentChip order={o} />
                     <span className="font-label-sm text-label-sm text-on-surface-variant">
                       {formatDate(o.createdAt)}
                     </span>
@@ -239,6 +258,16 @@ export default function OrdersPanel() {
                             {" "}
                             x {it.qty}
                           </span>
+                          {it.source === "batch" && (
+                            <span className="ml-2 px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-[10px]">
+                              pré-venda{it.batchName ? ": " + it.batchName : ""}
+                            </span>
+                          )}
+                          {it.source === "stock" && (
+                            <span className="ml-2 px-1.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-[10px]">
+                              stock
+                            </span>
+                          )}
                         </span>
                         <span className="text-on-surface-variant">
                           {formatCVE((it.price ?? 0) * it.qty)}
@@ -248,6 +277,34 @@ export default function OrdersPanel() {
                   </div>
 
                   <div className="flex flex-wrap gap-2 mt-3">
+                    {o.status !== "cancelled" && (
+                      <button
+                        onClick={() => setPaid(o, !o.paidAt)}
+                        disabled={busy}
+                        className={
+                          "flex items-center gap-1 font-label-md text-label-md px-3 py-2 rounded-xl disabled:opacity-50 active:scale-95 transition-transform " +
+                          (o.paidAt
+                            ? "bg-surface-container-high text-on-surface"
+                            : "bg-secondary-container text-on-secondary-container")
+                        }
+                      >
+                        <span className="material-symbols-outlined text-[18px]">
+                          {o.paidAt ? "money_off" : "paid"}
+                        </span>
+                        {o.paidAt ? "Desmarcar pago" : "Marcar como pago"}
+                      </button>
+                    )}
+                    {isAwaitingPayment(o) && o.paymentDueAt && (
+                      <button
+                        onClick={() => extend(o)}
+                        disabled={busy}
+                        className="flex items-center gap-1 bg-surface-container-high text-on-surface font-label-md text-label-md px-3 py-2 rounded-xl disabled:opacity-50"
+                        title={"Novo prazo: " + PAYMENT_DAYS + " dias a partir de agora"}
+                      >
+                        <span className="material-symbols-outlined text-[18px]">more_time</span>
+                        Prolongar prazo
+                      </button>
+                    )}
                     {o.status !== "confirmed" && (
                       <button
                         onClick={() => changeStatus(o.code, "confirmed")}
@@ -297,17 +354,53 @@ export default function OrdersPanel() {
                     </button>
                   </div>
 
-                  {o.confirmedAt && (
-                    <p className="font-label-sm text-label-sm text-on-surface-variant mt-2">
-                      Confirmado em {formatDate(o.confirmedAt)}
-                    </p>
-                  )}
+                  <p className="font-label-sm text-label-sm text-on-surface-variant mt-2 flex flex-col gap-0.5">
+                    {o.confirmedAt && <span>Confirmado em {formatDate(o.confirmedAt)}</span>}
+                    {o.paidAt && <span>Pago em {formatDate(o.paidAt)}</span>}
+                    {isAwaitingPayment(o) && o.paymentDueAt && (
+                      <span>
+                        Prazo de pagamento: {formatDate(o.paymentDueAt)} — depois disso é
+                        cancelado e o stock libertado.
+                      </span>
+                    )}
+                    {isAwaitingPayment(o) && !o.paymentDueAt && (
+                      <span>Pedido anterior ao controlo de stock: sem prazo de pagamento.</span>
+                    )}
+                    {o.status === "cancelled" && o.cancelReason === "expired" && (
+                      <span>Cancelado automaticamente por falta de pagamento.</span>
+                    )}
+                  </p>
                 </div>
               )}
             </div>
           );
         })}
     </div>
+  );
+}
+
+// "Pago", or the deadline — in red once less than a day is left.
+function PaymentChip({ order: o }: { order: Order }) {
+  if (o.paidAt) {
+    return (
+      <span className="px-2 py-0.5 rounded-full font-label-sm text-[10px] uppercase tracking-wide bg-primary text-on-primary">
+        Pago
+      </span>
+    );
+  }
+  if (!isAwaitingPayment(o) || !o.paymentDueAt) return null;
+  const urgent = new Date(o.paymentDueAt).getTime() - Date.now() < DAY_MS;
+  return (
+    <span
+      className={
+        "px-2 py-0.5 rounded-full font-label-sm text-[10px] tracking-wide " +
+        (urgent
+          ? "bg-error-container text-on-error-container"
+          : "bg-surface-container-high text-on-surface-variant")
+      }
+    >
+      pagar até {formatDate(o.paymentDueAt)}
+    </span>
   );
 }
 

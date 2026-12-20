@@ -11,6 +11,7 @@ import MarketingBand from "./components/MarketingBand";
 import { HERO_HEADLINE, HERO_SUBLINE } from "@/lib/marketing";
 import ProductCard from "./produtos/ProductCard";
 import {
+  availabilityOf,
   categoryHref,
   clubHref,
   descendantIds,
@@ -129,7 +130,7 @@ export default function HomeStore({
                 </div>
                 <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
                   {section.items.slice(0, ROW_SIZE).map((p) => (
-                    <ProductCard key={p.id} product={p} />
+                    <ProductCard key={p.id} product={p} availability={availabilityOf(p, index.batches)} />
                   ))}
                 </div>
               </section>

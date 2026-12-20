@@ -7,7 +7,7 @@
 //   /produtos?categoria=<id>&q=...  everything, across clubs
 //   /produtos/<slug>                one product
 
-import type { Category, Club } from "./types";
+import { isBatchOpen, type Category, type Club, type OpenBatch, type Product } from "./types";
 
 export interface CategoryNode extends Category {
   children: CategoryNode[];
@@ -21,6 +21,60 @@ export interface CatalogIndex {
   categories: Category[]; // every active category
   /** counts[clubId][categoryId]; the key ALL_CLUBS counts across every club. */
   counts: Record<string, Record<string, number>>;
+  /** Pre-sale batches taking orders right now, soonest-closing first. */
+  batches: OpenBatch[];
+}
+
+// ---------------------------------------------------------------------------
+// Availability — what the shop says about a product's stock
+// ---------------------------------------------------------------------------
+
+// Mirrors the order the database fills a line in (mde_allocate_items):
+// tracked stock first, then an open pre-sale batch, then untracked, else sold
+// out. The database has the last word at checkout; this is what is displayed.
+export type Availability =
+  // batch: more can be had on pre-sale, up to room (null = no cap)
+  | { kind: "in_stock"; qty: number; batch: OpenBatch | null; room: number | null }
+  | { kind: "preorder"; batch: OpenBatch; room: number | null } // room null = no cap
+  | { kind: "untracked" }
+  | { kind: "sold_out" };
+
+// Below this many units, the shop says "Últimas N".
+export const LOW_STOCK = 5;
+
+export function availabilityOf(
+  p: Pick<Product, "id" | "stockQty">,
+  batches: OpenBatch[]
+): Availability {
+  // The index is cached for up to a minute, so re-check that a batch is still
+  // open rather than trusting that it was when the cache was filled.
+  const batch =
+    batches.find(
+      (b) =>
+        isBatchOpen(b) &&
+        p.id in b.room &&
+        (b.room[p.id] === null || (b.room[p.id] as number) > 0)
+    ) ?? null;
+  const room = batch ? batch.room[p.id] : null;
+  if (p.stockQty !== null && p.stockQty > 0) return { kind: "in_stock", qty: p.stockQty, batch, room };
+  if (batch) return { kind: "preorder", batch, room };
+  if (p.stockQty === null) return { kind: "untracked" };
+  return { kind: "sold_out" };
+}
+
+// The most a shopper may order of one product. A line is filled from a single
+// source, so with a batch open the limit is whichever source is bigger.
+export function maxOrderQty(a: Availability): number {
+  switch (a.kind) {
+    case "in_stock":
+      return a.batch ? Math.max(a.qty, a.room ?? 999) : a.qty;
+    case "preorder":
+      return a.room === null ? 999 : a.room;
+    case "untracked":
+      return 999;
+    case "sold_out":
+      return 0;
+  }
 }
 
 export const ALL_CLUBS = "*";

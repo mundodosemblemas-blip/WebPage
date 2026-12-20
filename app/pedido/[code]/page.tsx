@@ -1,4 +1,5 @@
 import OrderEditor from "./OrderEditor";
+import { getCatalogIndex } from "@/lib/db/catalog-index";
 import { listProducts } from "@/lib/db/products";
 
 // The order itself is fetched client-side, because reading it requires the
@@ -10,6 +11,9 @@ export default async function PedidoPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  const products = await listProducts({ activeOnly: true });
-  return <OrderEditor code={code} products={products} />;
+  const [products, index] = await Promise.all([
+    listProducts({ activeOnly: true }),
+    getCatalogIndex(),
+  ]);
+  return <OrderEditor code={code} products={products} batches={index.batches} />;
 }

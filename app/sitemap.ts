@@ -26,6 +26,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ]);
 
     const listings: MetadataRoute.Sitemap = [];
+    if (index.batches.length > 0) {
+      listings.push({ url: SITE_URL + "/pre-venda", lastModified: now, changeFrequency: "daily", priority: 0.8 });
+    }
     for (const club of index.clubs) {
       listings.push({ url: SITE_URL + clubHref(club), lastModified: now, changeFrequency: "weekly", priority: 0.8 });
       const walk = (nodes: CategoryNode[], trail: CategoryNode[]) => {

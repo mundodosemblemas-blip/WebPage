@@ -40,6 +40,7 @@ export interface Product {
   clubIds: string[]; // every club this is for; empty = not filed under a club
   price: number; // sale price, whole CVE
   compareAtPrice: number | null; // "was" price, shown struck through when > price
+  stockQty: number | null; // available to sell; null = stock not tracked
   badge: string | null; // short card label, e.g. "Mais vendido"
   image: string | null; // MAIN photo — cards, cart, emails, social previews
   size: string | null; // e.g. "25 mm"
@@ -127,6 +128,55 @@ export function productMap(list: Product[]): Record<string, Product> {
 }
 
 // ---------------------------------------------------------------------------
+// Pre-sale batches
+// ---------------------------------------------------------------------------
+
+// collecting -> ordered (sent to the supplier) -> arrived; or cancelled.
+export type BatchStage = "collecting" | "ordered" | "arrived" | "cancelled";
+
+export const BATCH_STAGES: { value: BatchStage; label: string }[] = [
+  { value: "collecting", label: "A receber pedidos" },
+  { value: "ordered", label: "Encomendado ao fornecedor" },
+  { value: "arrived", label: "Chegou" },
+  { value: "cancelled", label: "Cancelado" },
+];
+
+export interface Batch {
+  id: string;
+  name: string;
+  description: string | null;
+  opensAt: string; // ISO
+  closesAt: string; // ISO
+  expectedArrival: string | null; // YYYY-MM-DD, approximate
+  stage: BatchStage;
+}
+
+export interface BatchProduct {
+  productId: string;
+  maxQty: number | null; // cap for the batch; null = no cap
+  reservedQty: number; // units ordered so far — what to order from the supplier
+}
+
+export interface AdminBatch extends Batch {
+  products: BatchProduct[];
+}
+
+// A batch taking orders right now, as the storefront sees it.
+export interface OpenBatch extends Batch {
+  /** productId -> units still available in the batch; null = no cap. */
+  room: Record<string, number | null>;
+}
+
+// Same rule as the database (mde_allocate_items).
+export function isBatchOpen(b: Pick<Batch, "stage" | "opensAt" | "closesAt">, now = Date.now()): boolean {
+  return (
+    b.stage === "collecting" &&
+    now >= new Date(b.opensAt).getTime() &&
+    now < new Date(b.closesAt).getTime()
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Orders
 // ---------------------------------------------------------------------------
 
@@ -138,6 +188,11 @@ export interface OrderItem {
   name?: string; // snapshot of product name
   price?: number; // snapshot of unit price (CVE)
   qty: number;
+  // Where the line is filled from — decided by the database when the order is
+  // placed or edited (migration 007). Absent on orders from before stock.
+  source?: "stock" | "batch" | "untracked";
+  batchId?: string;
+  batchName?: string; // snapshot, for display
 }
 
 // 'pending'   — the customer can still change it themselves
@@ -154,8 +209,20 @@ export interface Order {
   items: OrderItem[];
   status: OrderStatus;
   confirmedAt?: string; // ISO, set when the admin confirms
+  paymentDueAt?: string; // ISO; unpaid after this, the order is cancelled
+  paidAt?: string; // ISO, set when the admin records the transfer
+  cancelReason?: "expired" | "admin";
   createdAt: string; // ISO
   updatedAt: string; // ISO
+}
+
+// Days a customer has to pay before an order is cancelled and its stock
+// released. Counted from when the order is placed.
+export const PAYMENT_DAYS = 5;
+
+// Still holding stock and waiting for money: the orders the deadline applies to.
+export function isAwaitingPayment(order: Pick<Order, "status" | "paidAt">): boolean {
+  return (order.status === "pending" || order.status === "confirmed") && !order.paidAt;
 }
 
 export const ORDER_STATUSES: { value: OrderStatus; label: string }[] = [
@@ -192,6 +259,31 @@ export function orderCount(order: Pick<Order, "items">): number {
 // ---------------------------------------------------------------------------
 // Display helpers
 // ---------------------------------------------------------------------------
+
+// Cabo Verde time, so a deadline reads the same on the server and in the
+// browser whatever the machine's own time zone.
+const TIME_ZONE = "Atlantic/Cape_Verde";
+
+// "20/12/2026, 18:30"
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("pt-PT", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: TIME_ZONE,
+  });
+}
+
+// "março de 2027" — for approximate arrival dates.
+export function formatMonth(isoDate: string): string {
+  const d = new Date(isoDate + "T12:00:00Z");
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString("pt-PT", { month: "long", year: "numeric", timeZone: TIME_ZONE });
+}
 
 // Cape Verdean escudo (CVE). Whole escudos, "." thousands separator, e.g.
 // "1.500 CVE".

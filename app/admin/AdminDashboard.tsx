@@ -6,8 +6,9 @@ import OrdersPanel from "./OrdersPanel";
 import ProductsPanel from "./ProductsPanel";
 import ClubsPanel from "./ClubsPanel";
 import CategoriesPanel from "./CategoriesPanel";
+import BatchesPanel from "./BatchesPanel";
 
-type Tab = "orders" | "products" | "categories" | "clubs";
+type Tab = "orders" | "products" | "batches" | "categories" | "clubs";
 
 export default function AdminDashboard() {
   const [tab, setTab] = useState<Tab>("orders");
@@ -48,6 +49,7 @@ export default function AdminDashboard() {
             [
               { id: "orders", label: "Pedidos", icon: "receipt_long" },
               { id: "products", label: "Produtos", icon: "inventory_2" },
+              { id: "batches", label: "Pré-vendas", icon: "schedule" },
               { id: "categories", label: "Categorias", icon: "account_tree" },
               { id: "clubs", label: "Clubes", icon: "groups" },
             ] as { id: Tab; label: string; icon: string }[]
@@ -73,6 +75,7 @@ export default function AdminDashboard() {
       <main className="flex-1 px-margin-mobile py-6 max-w-3xl mx-auto w-full">
         {tab === "orders" && <OrdersPanel />}
         {tab === "products" && <ProductsPanel />}
+        {tab === "batches" && <BatchesPanel />}
         {tab === "categories" && <CategoriesPanel />}
         {tab === "clubs" && <ClubsPanel />}
       </main>

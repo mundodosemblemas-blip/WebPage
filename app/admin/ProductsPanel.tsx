@@ -32,6 +32,7 @@ interface FormState {
   price: string;
   compareAtPrice: string;
   badge: string;
+  stockQty: string;
   costUsd50: string;
   costUsd100: string;
   pkgWeightG: string;
@@ -52,6 +53,7 @@ function emptyForm(): FormState {
     price: "",
     compareAtPrice: "",
     badge: "",
+    stockQty: "",
     costUsd50: "",
     costUsd100: "",
     pkgWeightG: "",
@@ -77,6 +79,7 @@ function toForm(p: AdminProduct): FormState {
     price: String(p.price),
     compareAtPrice: numToField(p.compareAtPrice),
     badge: p.badge ?? "",
+    stockQty: numToField(p.stockQty),
     costUsd50: numToField(p.costUsd50),
     costUsd100: numToField(p.costUsd100),
     pkgWeightG: numToField(p.pkgWeightG),
@@ -223,6 +226,7 @@ export default function ProductsPanel() {
       clubIds: form.clubIds,
       compareAtPrice: form.compareAtPrice.trim(),
       badge: form.badge.trim(),
+      stockQty: form.stockQty.trim(),
       size: form.size.trim(),
       finish: form.finish.trim(),
       price: Math.round(price),
@@ -498,6 +502,23 @@ export default function ProductsPanel() {
             </Field>
           </div>
 
+          <Field label="Stock disponível para venda">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={form.stockQty}
+              onChange={(e) => setForm({ ...form, stockQty: e.target.value })}
+              placeholder="vazio = não controlar stock"
+              className={inputCls}
+            />
+            <span className="font-label-sm text-label-sm text-on-surface-variant">
+              Já descontados os pedidos em aberto — cada pedido tira daqui e
+              devolve se for cancelado ou expirar. Com 0 e sem pré-venda aberta, o
+              produto aparece como esgotado.
+            </span>
+          </Field>
+
           <Field label="Etiqueta no cartão (opcional)">
             <input
               value={form.badge}
@@ -671,6 +692,7 @@ export default function ProductsPanel() {
                   ? clubs.filter((c) => p.clubIds.includes(c.id)).map((c) => c.name).join(", ")
                   : "sem clube"}
                 {p.badge ? " · «" + p.badge + "»" : ""}
+                {p.stockQty !== null ? " · stock " + p.stockQty : ""}
                 {p.size ? " · " + p.size : ""}
                 {p.gallery.length > 0 ? " · " + (p.gallery.length + 1) + " fotos" : ""}
                 {" · "}

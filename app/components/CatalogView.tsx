@@ -11,6 +11,7 @@ import ProductCard from "../produtos/ProductCard";
 import {
   PAGE_SIZE,
   SORT_OPTIONS,
+  availabilityOf,
   categoryHref,
   countFor,
   menuTree,
@@ -118,7 +119,7 @@ export default function CatalogView(props: CatalogViewProps) {
         ) : (
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
             {items.map((p) => (
-              <ProductCard key={p.id} product={p} />
+              <ProductCard key={p.id} product={p} availability={availabilityOf(p, index.batches)} />
             ))}
           </div>
         )}

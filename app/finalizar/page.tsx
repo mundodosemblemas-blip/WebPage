@@ -11,13 +11,13 @@ import { useRouter } from "next/navigation";
 import StoreHeader from "../components/StoreHeader";
 import { useCart } from "@/lib/cart";
 import { CV_PHONE_PLACEHOLDER, isValidCVPhone } from "@/lib/phone";
-import { FALLBACK_IMAGE, formatCVE, type Order } from "@/lib/types";
+import { FALLBACK_IMAGE, formatCVE, formatDateTime, type Order } from "@/lib/types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function FinalizarPage() {
   const router = useRouter();
-  const { lines, ready, count, total, clear } = useCart();
+  const { lines, ready, count, total, clear, setQty } = useCart();
 
   const [name, setName] = useState("");
   const [club, setClub] = useState("");
@@ -26,6 +26,12 @@ export default function FinalizarPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [placed, setPlaced] = useState<Order | null>(null);
+  // A line the server could not fill: what is left of it, to offer a fix.
+  const [stockIssue, setStockIssue] = useState<{
+    productId: string;
+    available: number;
+    message: string;
+  } | null>(null);
 
   // An empty cart has nothing to check out. Skipped once the order is placed,
   // since clearing the cart is exactly what success does.
@@ -46,6 +52,7 @@ export default function FinalizarPage() {
     if (submitting || !validate()) return;
     setSubmitting(true);
     setErrors({});
+    setStockIssue(null);
 
     try {
       const res = await fetch("/api/orders", {
@@ -69,6 +76,16 @@ export default function FinalizarPage() {
           phone: phone.trim(),
         });
         router.push("/pedido?" + params.toString());
+        return;
+      }
+
+      // Someone bought the last units first. Nothing was ordered.
+      if (res.status === 409 && data.error === "insufficient") {
+        setStockIssue({
+          productId: data.productId,
+          available: Number(data.available) || 0,
+          message: data.message ?? "Um dos produtos já não tem stock suficiente.",
+        });
         return;
       }
 
@@ -116,6 +133,17 @@ export default function FinalizarPage() {
               {placed.code}
             </div>
           </div>
+
+          {placed.paymentDueAt && (
+            <div className="bg-secondary-fixed/50 border border-secondary-fixed-dim/60 rounded-xl p-4 flex gap-3 items-start">
+              <span className="material-symbols-outlined text-secondary">payments</span>
+              <p className="font-body-md text-body-md text-on-surface">
+                Reservámos os produtos para si. O pagamento é por transferência
+                bancária até <strong>{formatDateTime(placed.paymentDueAt)}</strong>;
+                sem pagamento até lá, o pedido é cancelado automaticamente.
+              </p>
+            </div>
+          )}
 
           {/* The whole point of the pending status, said plainly. */}
           <div className="bg-surface-container-lowest rounded-xl card-shadow p-4 flex gap-3 items-start">
@@ -273,6 +301,20 @@ export default function FinalizarPage() {
             <p className="text-error font-label-sm text-label-sm text-center mb-3">
               {errors.submit}
             </p>
+          )}
+          {stockIssue && (
+            <div className="mb-3 bg-error-container text-on-error-container rounded-xl px-3 py-2 flex items-center gap-3">
+              <span className="font-label-sm text-label-sm flex-1">{stockIssue.message}</span>
+              <button
+                onClick={() => {
+                  setQty(stockIssue.productId, stockIssue.available);
+                  setStockIssue(null);
+                }}
+                className="font-label-md text-label-md underline whitespace-nowrap"
+              >
+                {stockIssue.available > 0 ? "Ajustar para " + stockIssue.available : "Retirar do pedido"}
+              </button>
+            </div>
           )}
           <button
             onClick={submit}

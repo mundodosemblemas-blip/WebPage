@@ -57,9 +57,9 @@ export default function HomeStore({
                   </Link>
                 )}
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {section.items.map((p) => (
-                  <ProductCard key={p.id} product={p} availability={availabilityOf(p, index.batches)} />
+                  <ProductCard key={p.id} product={p} availability={availabilityOf(p, index.batches)} size="large" />
                 ))}
               </div>
             </section>

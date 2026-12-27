@@ -24,7 +24,7 @@ export interface ResolvedSection {
   items: Product[];
 }
 
-const DEFAULT_LIMIT = 12;
+const DEFAULT_LIMIT = 8; // two full rows of 4 on a computer
 
 function resolveOne(section: HomeSection, index: CatalogIndex, products: Product[]): ResolvedSection | null {
   const limit = section.limit || DEFAULT_LIMIT;

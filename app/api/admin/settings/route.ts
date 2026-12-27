@@ -3,6 +3,7 @@ import { isAdmin } from "@/lib/admin-auth";
 import { refreshStorefront } from "@/lib/db/catalog-index";
 import { getSettings, saveSettings, type StoreSettings } from "@/lib/db/settings";
 import { listShippingOptions, replaceShippingOptions, type ShippingInput } from "@/lib/db/shipping";
+import { MAX_ANNOUNCEMENTS, MAX_ANNOUNCEMENT_LENGTH } from "@/lib/marketing";
 import {
   HELP_PAGES,
   HOME_SECTION_KINDS,
@@ -89,6 +90,13 @@ function parseHome(h: Record<string, unknown>): Parsed<HomeSettings> {
   const home: HomeSettings = {
     heroTitle: text(h.heroTitle, 120),
     heroText: text(h.heroText, 300),
+    // An array (even empty) = the admin's own; absent = the defaults.
+    announcements: Array.isArray(h.announcements)
+      ? (h.announcements as unknown[])
+          .map((a) => String(a ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_ANNOUNCEMENT_LENGTH))
+          .filter(Boolean)
+          .slice(0, MAX_ANNOUNCEMENTS)
+      : undefined,
     heroImage,
   };
   // null/absent = automatic layout; an array (even empty) = the admin's own.

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import WhatsAppButton from "./components/WhatsAppButton";
+import { SiteMessages } from "./components/Ticker";
+import { DEFAULT_ANNOUNCEMENTS } from "@/lib/marketing";
 import { CartProvider } from "@/lib/cart";
 import { getPublicSettings } from "@/lib/db/settings";
 import { whatsappHref } from "@/lib/types";
@@ -83,8 +85,11 @@ export default async function RootLayout({
 }) {
   // The WhatsApp button appears once the admin has set a number (Loja tab).
   let whatsapp: string | null = null;
+  // The scrolling messages at the top of every shop page (/admin → Montra).
+  let announcements = DEFAULT_ANNOUNCEMENTS;
   try {
-    const { contact } = await getPublicSettings();
+    const { contact, home } = await getPublicSettings();
+    if (home.announcements) announcements = home.announcements;
     whatsapp = whatsappHref(contact.whatsapp, "Olá! Tenho uma pergunta sobre a loja.");
   } catch {
     // No button rather than no page.
@@ -111,8 +116,10 @@ export default async function RootLayout({
       <body>
         {/* The cart lives above every page so it survives navigation. */}
         <CartProvider>
-          <div className="app-shell">{children}</div>
-          {whatsapp && <WhatsAppButton href={whatsapp} />}
+          <SiteMessages messages={announcements}>
+            <div className="app-shell">{children}</div>
+            {whatsapp && <WhatsAppButton href={whatsapp} />}
+          </SiteMessages>
         </CartProvider>
       </body>
     </html>

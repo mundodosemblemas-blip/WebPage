@@ -18,7 +18,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart";
 import { formatCVE, type Club } from "@/lib/types";
-import { TAGLINE } from "@/lib/marketing";
+import Ticker from "./Ticker";
 import {
   categoryHref,
   clubHref,
@@ -104,10 +104,10 @@ export default function ShopHeader({
 
   return (
     <header className="sticky top-0 z-40 bg-surface-container-lowest shadow-sm">
-      {/* Contact strip */}
+      {/* Messages strip: scrolling messages set in /admin → Montra, and the email. */}
       <div className="bg-primary text-on-primary">
         <div className="max-w-5xl mx-auto w-full px-margin-mobile py-1.5 flex items-center justify-between gap-3">
-          <p className="font-label-sm text-label-sm truncate">{TAGLINE}</p>
+          <Ticker className="flex-1 font-label-sm text-label-sm" />
           <a
             href={"mailto:" + CONTACT_EMAIL}
             className="flex items-center gap-1 font-label-sm text-label-sm hover:underline flex-none"

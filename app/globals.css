@@ -77,3 +77,27 @@ button {
     font-size: 16px !important;
   }
 }
+
+/* The scrolling strip at the top of the shop (app/components/Ticker.tsx).
+   The track holds the messages twice; moving it by half its width loops it
+   without a visible jump. Paused while hovered or focused. */
+@keyframes ticker-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.ticker-track {
+  animation: ticker-scroll linear infinite;
+}
+.ticker:hover .ticker-track,
+.ticker:focus-within .ticker-track {
+  animation-play-state: paused;
+}
+/* Soft fade at both ends, so text slides in and out instead of being cut. */
+.ticker {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { compressImage } from "@/lib/image-compress";
 import { buildTree, flattenTree } from "@/lib/catalog";
 import { PageHeader } from "./ui";
+import { DEFAULT_ANNOUNCEMENTS, MAX_ANNOUNCEMENTS, MAX_ANNOUNCEMENT_LENGTH } from "@/lib/marketing";
 import {
   FALLBACK_IMAGE,
   HOME_SECTION_KINDS,
@@ -188,6 +189,12 @@ export default function HomePanel() {
   return (
     <div className="flex flex-col gap-5 pb-24">
       <PageHeader title="Montra" description="A página inicial da loja: o destaque e as secções de produtos." />
+      <MessagesEditor
+        messages={home.announcements ?? DEFAULT_ANNOUNCEMENTS}
+        custom={home.announcements !== undefined}
+        onChange={(announcements) => setHome({ ...home, announcements })}
+      />
+
       <section className="bg-surface-container-lowest rounded-xl tactile-shadow p-4 flex flex-col gap-3">
         <div>
           <h2 className="font-headline-md text-headline-md text-on-surface">Destaque (topo da página)</h2>
@@ -494,5 +501,77 @@ function IconButton({
     >
       <span className="material-symbols-outlined text-[18px]">{icon}</span>
     </button>
+  );
+}
+
+// The scrolling messages in the blue strip at the top of every shop page.
+// Until edited, the shop shows the default messages (and this list starts
+// from them); "Repor" goes back to the defaults.
+function MessagesEditor({
+  messages,
+  custom,
+  onChange,
+}: {
+  messages: string[];
+  custom: boolean;
+  onChange: (next: string[] | undefined) => void;
+}) {
+  const set = (i: number, value: string) => onChange(messages.map((m, j) => (j === i ? value : m)));
+  const move = (i: number, d: -1 | 1) => {
+    const next = messages.slice();
+    const j = i + d;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j], next[i]];
+    onChange(next);
+  };
+
+  return (
+    <section className="bg-surface-container-lowest rounded-xl tactile-shadow p-4 flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-headline-md text-headline-md text-on-surface">Mensagens no topo</h2>
+          <p className="font-label-sm text-label-sm text-on-surface-variant">
+            Passam a correr na faixa azul, no topo de todas as páginas da loja. Até {MAX_ANNOUNCEMENTS} mensagens.
+          </p>
+        </div>
+        {custom && (
+          <button
+            type="button"
+            onClick={() => onChange(undefined)}
+            className="text-on-surface-variant font-label-sm text-label-sm hover:underline flex-none"
+          >
+            Repor predefinidas
+          </button>
+        )}
+      </div>
+
+      {messages.map((m, i) => (
+        <div key={i} className="flex items-center gap-1">
+          <input
+            value={m}
+            onChange={(e) => set(i, e.target.value)}
+            maxLength={MAX_ANNOUNCEMENT_LENGTH}
+            aria-label={"Mensagem " + (i + 1)}
+            className={inputCls + " flex-1 min-w-0"}
+          />
+          <IconButton icon="arrow_upward" label="Subir" disabled={i === 0} onClick={() => move(i, -1)} />
+          <IconButton icon="arrow_downward" label="Descer" disabled={i === messages.length - 1} onClick={() => move(i, 1)} />
+          <IconButton icon="close" label="Retirar" tone="error" onClick={() => onChange(messages.filter((_, j) => j !== i))} />
+        </div>
+      ))}
+      {messages.length === 0 && (
+        <p className="font-label-sm text-label-sm text-on-surface-variant">Sem mensagens: a faixa fica só com o e-mail.</p>
+      )}
+      {messages.length < MAX_ANNOUNCEMENTS && (
+        <button
+          type="button"
+          onClick={() => onChange([...messages, ""])}
+          className="self-start flex items-center gap-1 text-primary font-label-md text-label-md hover:underline"
+        >
+          <span className="material-symbols-outlined text-[18px]">add</span>
+          Adicionar mensagem
+        </button>
+      )}
+    </section>
   );
 }

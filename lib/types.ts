@@ -260,6 +260,8 @@ export interface HomeSection {
 export interface HomeSettings {
   heroTitle?: string;
   heroText?: string;
+  /** The scrolling messages at the top of the shop; unset = the defaults. */
+  announcements?: string[];
   heroImage?: string; // Storage URL of a background photo
   /** Unset = the automatic layout (a row per club, then per category). */
   sections?: HomeSection[];

@@ -21,7 +21,7 @@ import {
 
 export const revalidate = 60;
 
-const RELATED_COUNT = 6;
+const RELATED_COUNT = 4; // one full row
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -168,9 +168,9 @@ export default async function ProdutoPage({ params }: Props) {
             <h2 className="font-headline-md text-headline-md text-on-surface border-b border-outline-variant/40 pb-2">
               Também pode gostar
             </h2>
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {related.map((p) => (
-                <ProductCard key={p.id} product={p} availability={availabilityOf(p, index.batches)} />
+                <ProductCard key={p.id} product={p} availability={availabilityOf(p, index.batches)} size="large" />
               ))}
             </div>
           </section>

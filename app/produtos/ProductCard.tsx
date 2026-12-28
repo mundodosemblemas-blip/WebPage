@@ -1,8 +1,9 @@
 "use client";
 
 // One product in the storefront grid: image, name, price, add button.
-// "compact" (the default) fits many per row in the catalog; "large" is the
-// home page card, a few per row with bigger text and a bigger button. Merchandising sits on the photo —
+// Every shop grid uses "large": 4 per row on a computer, 2 on a phone, with
+// big text and button. "compact" remains for a denser grid, should one be
+// wanted. Merchandising sits on the photo —
 // the admin's badge top-left, the discount top-right, "Pré-venda" or
 // "Esgotado" bottom-left — and a reduced price shows the old one struck
 // through. Availability is worked out by the page (it needs the open batches)
@@ -23,7 +24,7 @@ import { LOW_STOCK, maxOrderQty, type Availability } from "@/lib/catalog";
 export default function ProductCard({
   product,
   availability = { kind: "untracked" },
-  size = "compact",
+  size = "large",
 }: {
   product: Product;
   availability?: Availability;

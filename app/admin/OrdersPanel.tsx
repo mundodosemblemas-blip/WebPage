@@ -400,6 +400,15 @@ function OrderSheet({
             </Button>
           </div>
         )}
+        {hasReceipt(o) && (
+          <div className="bg-primary-container/50 rounded-xl p-3 flex items-center gap-3">
+            <span className="material-symbols-outlined text-primary">receipt_long</span>
+            <span className="flex-1 text-[14px]">Pago em {formatDateTime(o.paidAt)}.</span>
+            <Button size="sm" variant="primary" onClick={() => window.open(receiptHref(o.code), "_blank", "noopener")}>
+              Ver recibo
+            </Button>
+          </div>
+        )}
         {isAwaitingPayment(o) && o.paymentDueAt && !o.proofUploadedAt && (
           <p className="text-[13px] text-on-surface-variant">
             Prazo de pagamento: <strong>{formatDateTime(o.paymentDueAt)}</strong>. Depois disso é cancelado e o stock libertado.
@@ -497,11 +506,6 @@ function OrderSheet({
             {isAwaitingPayment(o) && o.paymentDueAt && (
               <Button size="sm" icon="more_time" disabled={busy} onClick={() => patch({ extendPayment: true }, "Dar mais " + PAYMENT_DAYS + " dias, a contar de agora, para pagar?")}>
                 Prolongar prazo
-              </Button>
-            )}
-            {hasReceipt(o) && (
-              <Button size="sm" icon="receipt_long" onClick={() => window.open(receiptHref(o.code), "_blank", "noopener")}>
-                Ver recibo
               </Button>
             )}
             {o.paidAt && o.status !== "cancelled" && (

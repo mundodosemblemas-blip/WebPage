@@ -79,9 +79,8 @@ cliente recebe um e-mail. Corre todos os dias via Vercel Cron
 entra um pedido novo ou se abre a lista de pedidos no admin.
 
 **Montra e páginas:** a página inicial abre com um slideshow gerido em
-`/admin` → Banners (imagens 21:9, ordem, links, mostrar ou esconder). Até ser
-guardado pela primeira vez, mostra as imagens `B1` a `B4` de `/public`; ao
-guardar, elas são copiadas para o Storage. O resto (destaque com um botão por clube e as
+`/admin` → Banners (imagens 21:9, ordem, links, mostrar ou esconder); sem
+banners, não aparece. O resto (destaque com um botão por clube e as
 secções de produtos) arranja-se sozinho até ser personalizado em `/admin` →
 Montra. As páginas de ajuda vivem em `/ajuda/<página>`: *Envios* e
 *Pagamentos* são geradas a partir dos dados reais da loja; *Trocas*,

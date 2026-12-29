@@ -71,14 +71,14 @@ export default function BannerSlides({ slides }: { slides: BannerSlide[] }) {
               "aria-hidden": i === index ? undefined : true,
               className: "relative flex-none w-full aspect-[21/9] snap-start snap-always",
             };
-            // Uploads are already resized to web size; files in /public are not.
+            // Uploads are already resized to web size.
             const picture = (
               <Image
                 src={s.image}
                 alt={s.alt}
                 fill
                 priority={i === 0}
-                unoptimized={!s.image.startsWith("/")}
+                unoptimized
                 sizes="(max-width: 1024px) 100vw, 992px"
                 className="object-cover"
               />

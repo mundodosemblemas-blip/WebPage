@@ -3,14 +3,9 @@
 // The slideshow at the top of the home page: add, replace, reorder, hide and
 // remove banners, and choose where each one leads. Nothing changes in the shop
 // until "Guardar banners".
-//
-// Until a list is saved, the shop shows the pictures that ship with the site
-// (DEFAULT_BANNERS). Saving copies any of those still in use to Storage, so
-// from then on the shop no longer depends on files in the repository.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clubHref } from "@/lib/catalog";
-import { DEFAULT_BANNERS } from "@/lib/marketing";
 import { MAX_BANNERS, helpHref, type BannerSlide, type Club } from "@/lib/types";
 import { uploadImage } from "@/lib/upload-image";
 import { Button, Card, EmptyState, ErrorBox, Field, IconButton, Loading, PageHeader, cx, inputCls } from "./ui";
@@ -37,7 +32,7 @@ export default function BannersPanel() {
       const [s, c] = await Promise.all([fetch("/api/admin/settings"), fetch("/api/admin/clubs")]);
       const data = await s.json();
       if (!s.ok) return setLoadError(data.error ?? "Não foi possível carregar.");
-      const list: BannerSlide[] = data.banners ?? DEFAULT_BANNERS;
+      const list: BannerSlide[] = data.banners ?? [];
       list.forEach((b) => seen.current.add(b.image));
       setBanners(list);
       if (c.ok) setClubs((await c.json()).clubs ?? []);
@@ -92,25 +87,10 @@ export default function BannersPanel() {
     setBusy("save");
     setMessage(null);
     try {
-      const moved: BannerSlide[] = [];
-      for (const b of banners) {
-        if (!b.image.startsWith("/")) {
-          moved.push(b);
-          continue;
-        }
-        const res = await fetch(b.image);
-        if (!res.ok) throw new Error("Não foi possível ler a imagem " + b.image + ". Troque-a e tente de novo.");
-        const blob = await res.blob();
-        const image = await uploadImage(new File([blob], "banner", { type: blob.type }));
-        seen.current.add(image);
-        moved.push({ ...b, image });
-      }
-      setBanners(moved); // if the save fails, the next try does not upload again
-
       const res = await fetch("/api/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ banners: moved }),
+        body: JSON.stringify({ banners }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Não foi possível guardar.");

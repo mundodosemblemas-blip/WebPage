@@ -25,7 +25,7 @@ export interface StoreSettings {
   home: HomeSettings;
   pages: PagesContent;
   inventory: InventorySettings;
-  banners: BannerSlide[] | null; // null = never saved: the defaults
+  banners: BannerSlide[];
 }
 
 export async function getSettings(): Promise<StoreSettings> {
@@ -38,11 +38,11 @@ export async function getSettings(): Promise<StoreSettings> {
     home: (byKey.get("home") as HomeSettings) ?? {},
     pages: (byKey.get("pages") as PagesContent) ?? {},
     inventory: { ...DEFAULT_INVENTORY, ...((byKey.get("inventory") as Partial<InventorySettings>) ?? {}) },
-    banners: (byKey.get("banners") as BannerSlide[] | undefined) ?? null,
+    banners: (byKey.get("banners") as BannerSlide[] | undefined) ?? [],
   };
 }
 
-const EMPTY: StoreSettings = { bank: {}, contact: {}, home: {}, pages: {}, inventory: DEFAULT_INVENTORY, banners: null };
+const EMPTY: StoreSettings = { bank: {}, contact: {}, home: {}, pages: {}, inventory: DEFAULT_INVENTORY, banners: [] };
 
 // For places that must still work if the settings cannot be read (emails,
 // the order page): fall back to empty details rather than failing.
@@ -64,7 +64,7 @@ export const getPublicSettings = unstable_cache(
     const { contact, home, pages, banners } = await getSettingsSafe();
     return { contact, home, pages, banners };
   },
-  ["public-settings-v2"],
+  ["public-settings-v3"],
   { revalidate: 60, tags: ["catalog"] }
 );
 

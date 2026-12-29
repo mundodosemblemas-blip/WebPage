@@ -270,7 +270,7 @@ export interface HomeSettings {
 // One picture in the slideshow at the top of the home page (/admin → Banners).
 export interface BannerSlide {
   id: string;
-  image: string; // Storage URL, or a file in /public
+  image: string; // Storage URL
   alt: string;
   href?: string; // a page of the shop or an https:// link; absent = not clickable
   active: boolean;

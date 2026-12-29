@@ -19,9 +19,11 @@ import {
   ORDER_STATUS_BADGE,
   formatCVE,
   formatDateTime,
+  hasReceipt,
   isAwaitingPayment,
   isCustomerEditable,
   orderStatusLabel,
+  receiptHref,
   type BankDetails,
   type OpenBatch,
   type Order,
@@ -282,9 +284,14 @@ function Editor({
         {order.status !== "cancelled" && <Progress order={order} />}
 
         {order.paidAt ? (
-          <div className="bg-primary-container text-on-primary-container rounded-xl px-4 py-3 font-label-md text-label-md flex items-center gap-2">
+          <div className="bg-primary-container text-on-primary-container rounded-xl px-4 py-3 font-label-md text-label-md flex flex-wrap items-center gap-2">
             <span className="material-symbols-outlined text-[20px]">paid</span>
-            Pagamento recebido em {formatDateTime(order.paidAt)}. Obrigado!
+            <span className="flex-1">Pagamento recebido em {formatDateTime(order.paidAt)}. Obrigado!</span>
+            {hasReceipt(order) && (
+              <a href={receiptHref(order.code, token)} target="_blank" rel="noreferrer" className="underline py-2">
+                Ver recibo
+              </a>
+            )}
           </div>
         ) : (
           isAwaitingPayment(order) && (

@@ -101,3 +101,13 @@ button {
   -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 }
+
+/* On paper (a receipt): no grey page background, and only as tall as the text. */
+@media print {
+  html,
+  body,
+  .app-shell {
+    background: #fff;
+    min-height: 0;
+  }
+}

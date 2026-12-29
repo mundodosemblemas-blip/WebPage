@@ -13,6 +13,8 @@ import {
   ISLANDS,
   ORDER_CHANNELS,
   PAYMENT_METHODS,
+  hasReceipt,
+  receiptHref,
   foldText,
   type AdminProduct,
   type Order,
@@ -162,6 +164,11 @@ export default function ManualOrderPanel() {
               <Link href="/admin/pedidos" className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 bg-primary text-white font-semibold text-[14px]">
                 Ver pedidos
               </Link>
+              {hasReceipt(created) && (
+                <Button icon="receipt_long" onClick={() => window.open(receiptHref(created.code), "_blank", "noopener")}>
+                  Ver recibo
+                </Button>
+              )}
               <Button icon="add" onClick={reset}>
                 Outro pedido
               </Button>

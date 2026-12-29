@@ -20,11 +20,13 @@ import {
   PAYMENT_METHODS,
   foldText,
   formatDateTime,
+  hasReceipt,
   isAwaitingPayment,
   orderCount,
   orderStatusLabel,
   orderSubtotal,
   orderTotal,
+  receiptHref,
   type Order,
   type OrderStatus,
 } from "@/lib/types";
@@ -495,6 +497,11 @@ function OrderSheet({
             {isAwaitingPayment(o) && o.paymentDueAt && (
               <Button size="sm" icon="more_time" disabled={busy} onClick={() => patch({ extendPayment: true }, "Dar mais " + PAYMENT_DAYS + " dias, a contar de agora, para pagar?")}>
                 Prolongar prazo
+              </Button>
+            )}
+            {hasReceipt(o) && (
+              <Button size="sm" icon="receipt_long" onClick={() => window.open(receiptHref(o.code), "_blank", "noopener")}>
+                Ver recibo
               </Button>
             )}
             {o.paidAt && o.status !== "cancelled" && (

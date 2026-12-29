@@ -512,6 +512,24 @@ export function orderTotal(order: Pick<Order, "items" | "shippingPrice">): numbe
   return orderSubtotal(order) + (order.shippingPrice ?? 0);
 }
 
+// A receipt exists while the order is marked paid. Not for a cancelled order,
+// whose money may have been returned.
+export function hasReceipt<T extends Pick<Order, "status" | "paidAt">>(order: T): order is T & { paidAt: string } {
+  return Boolean(order.paidAt) && order.status !== "cancelled";
+}
+
+// Orders from the site are always paid by transfer; one entered by the admin
+// may have no method recorded, and then the receipt does not guess.
+export function receiptPaymentLabel(order: Pick<Order, "channel" | "paymentMethod">): string | null {
+  const method = order.paymentMethod ?? ((order.channel ?? "site") === "site" ? "transfer" : null);
+  return PAYMENT_METHODS.find((m) => m.value === method)?.label ?? null;
+}
+
+// The receipt page. Customers need the order's token; an admin session does not.
+export function receiptHref(code: string, token?: string): string {
+  return "/recibo/" + encodeURIComponent(code) + (token ? "?token=" + encodeURIComponent(token) : "");
+}
+
 export function orderCount(order: Pick<Order, "items">): number {
   return order.items.reduce((sum, it) => sum + it.qty, 0);
 }

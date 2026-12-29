@@ -6,7 +6,7 @@
 
 import { usePathname } from "next/navigation";
 
-const HIDDEN_ON = ["/admin", "/carrinho", "/finalizar", "/pedido/"];
+const HIDDEN_ON = ["/admin", "/carrinho", "/finalizar", "/pedido/", "/recibo"];
 
 export default function WhatsAppButton({ href }: { href: string }) {
   const pathname = usePathname() ?? "";

@@ -50,6 +50,13 @@ de envio de uso único; o admin vê-o por um link que expira em 5 minutos. Ao
 enviá-lo, o admin é avisado por e-mail, o pedido deixa de poder ser alterado
 pelo cliente e não expira. Apagar um pedido apaga também os comprovativos.
 
+**Recibo:** marcar um pedido como pago gera o recibo em `/recibo/<código>`,
+pronto a imprimir ou guardar em PDF. O cliente recebe o link no e-mail de
+pagamento e vê-o na página do pedido; o admin abre-o no pedido. Só abre com o
+token do pedido ou com sessão de admin, e deixa de existir se o pagamento for
+desmarcado ou o pedido cancelado. Usa os dados da loja (nome legal, NIF,
+contactos) de `/admin` → Loja. Não substitui a fatura.
+
 **Consultar um pedido** (`/pedido`): com e-mail **e** telefone abre logo; só
 com um deles, os links são enviados para o e-mail do pedido (no máximo um
 e-mail por pedido a cada 10 minutos). A resposta é igual haja ou não pedidos.
@@ -144,6 +151,7 @@ app/
   carrinho/            carrinho (persistido em localStorage)
   finalizar/           dados de contacto e envio do pedido
   pedido/              consultar e alterar um pedido
+  recibo/              recibo de um pedido pago
   admin/               painel de pedidos e produtos
   api/                 rotas de servidor (única via de escrita)
 lib/

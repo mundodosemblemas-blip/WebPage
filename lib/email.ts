@@ -17,12 +17,14 @@ import {
   formatCVE,
   formatDateTime,
   hasBankDetails,
+  hasReceipt,
   isAwaitingPayment,
   isCustomerEditable,
   orderCount,
   orderStatusLabel,
   orderSubtotal,
   orderTotal,
+  receiptHref,
   type Order,
   type OrderItem,
 } from "./types";
@@ -186,6 +188,7 @@ function buildContent(order: Order, event: OrderEvent, token: string | null, set
   const count = orderCount(order);
   const link = orderLink(order, token);
   const editable = isCustomerEditable(order) && (event === "created" || event === "updated");
+  const receipt = event === "paid" && token && hasReceipt(order) ? SITE_URL + receiptHref(order.code, token) : null;
   const payment = paymentLines(order, settings);
   const delivery = deliveryLines(order, settings);
   const buttonLabel = editable ? "Ver ou alterar o meu pedido" : "Ver o meu pedido";
@@ -207,6 +210,7 @@ function buildContent(order: Order, event: OrderEvent, token: string | null, set
     "Portes: " + shippingText(order),
     "Total: " + formatCVE(orderTotal(order)) + (order.shippingPrice == null ? " + portes" : ""),
     ...(delivery ? ["", "Entrega:", ...delivery] : []),
+    ...(receipt ? ["", "Ver o recibo: " + receipt] : []),
     ...(link ? ["", buttonLabel + ": " + link] : []),
     "",
     "Mundo de Emblemas",
@@ -264,6 +268,10 @@ function buildContent(order: Order, event: OrderEvent, token: string | null, set
         '<a href="' + link + '" style="display:inline-block;background:#002D72;color:#ffffff;text-decoration:none;' +
         'padding:14px 28px;border-radius:12px;font-weight:700;font-size:15px;">' +
         escapeHtml(buttonLabel) + "</a></div>"
+      : "") +
+    (receipt
+      ? '<p style="text-align:center;margin:0 0 16px;"><a href="' + receipt +
+        '" style="color:#002D72;font-weight:700;">Ver o recibo</a></p>'
       : "") +
     "</div>";
 

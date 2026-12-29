@@ -1,17 +1,18 @@
 // The shop front, in the order a shopper reads it: the header with search, cart
-// and the club menu; a banner with a button per club; the product rows
-// arranged in /admin → Montra; a reassurance strip; the footer.
+// and the club menu; the slideshow; a banner with a button per club; the
+// product rows arranged in /admin → Montra; a reassurance strip; the footer.
 //
 // Rendered on the server; only the cards (cart buttons) run in the browser.
 
 import Link from "next/link";
+import BannerSlides from "./components/BannerSlides";
 import PromoStrip from "./components/PromoStrip";
 import ShopHeader from "./components/ShopHeader";
 import SiteFooter from "./components/SiteFooter";
 import ProductCard from "./produtos/ProductCard";
 import { availabilityOf, clubHref, type CatalogIndex } from "@/lib/catalog";
 import type { ResolvedSection } from "@/lib/home-sections";
-import { HERO_HEADLINE, HERO_SUBLINE } from "@/lib/marketing";
+import { BANNER_SLIDES, HERO_HEADLINE, HERO_SUBLINE } from "@/lib/marketing";
 import type { HomeSettings } from "@/lib/types";
 
 export default function HomeStore({
@@ -30,7 +31,8 @@ export default function HomeStore({
       <ShopHeader index={index} />
 
       <main className="flex-1 w-full">
-        <Hero index={index} home={home} />
+        <BannerSlides slides={BANNER_SLIDES} />
+        {/* <Hero index={index} home={home} /> */}
 
         {failed ? (
           <div className="max-w-5xl mx-auto w-full px-margin-mobile text-center py-16 flex flex-col items-center gap-3">

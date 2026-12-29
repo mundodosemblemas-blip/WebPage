@@ -78,8 +78,10 @@ cliente recebe um e-mail. Corre todos os dias via Vercel Cron
 (`/api/cron/expire-orders`, precisa de `CRON_SECRET`), e também sempre que
 entra um pedido novo ou se abre a lista de pedidos no admin.
 
-**Montra e páginas:** a página inicial (destaque com um botão por clube e as
-secções de produtos) arranja-se sozinha até ser personalizada em `/admin` →
+**Montra e páginas:** a página inicial abre com um slideshow, cujas imagens
+(21:9, em `/public`), ordem e links estão em `BANNER_SLIDES`
+(`lib/marketing.ts`). O resto (destaque com um botão por clube e as
+secções de produtos) arranja-se sozinho até ser personalizado em `/admin` →
 Montra. As páginas de ajuda vivem em `/ajuda/<página>`: *Envios* e
 *Pagamentos* são geradas a partir dos dados reais da loja; *Trocas*,
 *Privacidade* e *Sobre nós* só existem depois de escritas em `/admin` →

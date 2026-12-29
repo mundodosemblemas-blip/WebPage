@@ -19,5 +19,20 @@ export const DEFAULT_ANNOUNCEMENTS = [
 export const MAX_ANNOUNCEMENTS = 8;
 export const MAX_ANNOUNCEMENT_LENGTH = 140;
 
+// The slideshow at the top of the home page, in order. Pictures are 21:9 files
+// in /public; `alt` repeats the text drawn in the picture.
+export interface BannerSlide {
+  image: string;
+  alt: string;
+  href: string;
+}
+
+export const BANNER_SLIDES: BannerSlide[] = [
+  { image: "/B1.jpeg", alt: "Pronto para a investidura: fivelas e classes completas. Encomendas facilitadas.", href: "/produtos" },
+  { image: "/B2.jpeg", alt: "Enviamos para todas as ilhas: entrega em todo o arquipélago", href: "/ajuda/envios" },
+  { image: "/B3.jpeg", alt: "Stock local em Cabo Verde: fivelas, pins e acessórios, pronta entrega", href: "/produtos" },
+  { image: "/B4.jpeg", alt: "Nunca mais fique sem investir por falta de material", href: "/produtos" },
+];
+
 export const HERO_SUBLINE =
   "Chega de esperar anos por pins e emblemas. Faça a sua encomenda e receba na sua ilha.";

@@ -50,6 +50,7 @@ const NAV: { title?: string; items: NavItem[] }[] = [
     title: "Loja online",
     items: [
       { href: "/admin/montra", label: "Montra", icon: "web" },
+      { href: "/admin/banners", label: "Banners", icon: "view_carousel" },
       { href: "/admin/paginas", label: "Páginas", icon: "article" },
       { href: "/admin/definicoes", label: "Definições", icon: "settings" },
     ],

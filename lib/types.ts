@@ -267,6 +267,17 @@ export interface HomeSettings {
   sections?: HomeSection[];
 }
 
+// One picture in the slideshow at the top of the home page (/admin → Banners).
+export interface BannerSlide {
+  id: string;
+  image: string; // Storage URL, or a file in /public
+  alt: string;
+  href?: string; // a page of the shop or an https:// link; absent = not clickable
+  active: boolean;
+}
+
+export const MAX_BANNERS = 10;
+
 export const HOME_SECTION_KINDS: { value: HomeSectionKind; label: string }[] = [
   { value: "club", label: "Um clube" },
   { value: "category", label: "Uma categoria" },

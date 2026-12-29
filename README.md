@@ -78,9 +78,10 @@ cliente recebe um e-mail. Corre todos os dias via Vercel Cron
 (`/api/cron/expire-orders`, precisa de `CRON_SECRET`), e também sempre que
 entra um pedido novo ou se abre a lista de pedidos no admin.
 
-**Montra e páginas:** a página inicial abre com um slideshow, cujas imagens
-(21:9, em `/public`), ordem e links estão em `BANNER_SLIDES`
-(`lib/marketing.ts`). O resto (destaque com um botão por clube e as
+**Montra e páginas:** a página inicial abre com um slideshow gerido em
+`/admin` → Banners (imagens 21:9, ordem, links, mostrar ou esconder). Até ser
+guardado pela primeira vez, mostra as imagens `B1` a `B4` de `/public`; ao
+guardar, elas são copiadas para o Storage. O resto (destaque com um botão por clube e as
 secções de produtos) arranja-se sozinho até ser personalizado em `/admin` →
 Montra. As páginas de ajuda vivem em `/ajuda/<página>`: *Envios* e
 *Pagamentos* são geradas a partir dos dados reais da loja; *Trocas*,
@@ -108,7 +109,7 @@ telemóvel:
 - **Novo pedido** — pedidos por telefone, WhatsApp ou ao balcão: e-mail
   opcional, preço por linha editável, pode ficar já pago. Reserva stock como
   um pedido do site.
-- Pedidos, produtos, pré-vendas, categorias, clubes, montra, páginas e
+- Pedidos, produtos, pré-vendas, categorias, clubes, montra, banners, páginas e
   definições da loja.
 
 ## Configuração

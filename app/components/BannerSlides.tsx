@@ -1,8 +1,8 @@
 "use client";
 
-// The slideshow at the top of the home page. The slides are in
-// lib/marketing.ts; their text is part of each picture, so they are shown
-// whole (21:9), never cropped.
+// The slideshow at the top of the home page. The slides are
+// managed in /admin → Banners. Their text is part of each picture, so they are
+// meant to be 21:9; anything else is cropped to it.
 //
 // It is a plain scrolling row with snap points, so swiping works by itself.
 // It moves on every few seconds, except while hovered or focused, once
@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import type { BannerSlide } from "@/lib/marketing";
+import type { BannerSlide } from "@/lib/types";
 
 const SECONDS_PER_SLIDE = 6;
 
@@ -66,17 +66,33 @@ export default function BannerSlides({ slides }: { slides: BannerSlide[] }) {
           onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
           className="flex overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {slides.map((s, i) => (
-            <Link
-              key={s.image}
-              href={s.href}
-              tabIndex={i === index ? undefined : -1}
-              aria-hidden={i === index ? undefined : true}
-              className="relative flex-none w-full aspect-[21/9] snap-start snap-always"
-            >
-              <Image src={s.image} alt={s.alt} fill priority={i === 0} sizes="(max-width: 1024px) 100vw, 992px" className="object-cover" />
-            </Link>
-          ))}
+          {slides.map((s, i) => {
+            const props = {
+              "aria-hidden": i === index ? undefined : true,
+              className: "relative flex-none w-full aspect-[21/9] snap-start snap-always",
+            };
+            // Uploads are already resized to web size; files in /public are not.
+            const picture = (
+              <Image
+                src={s.image}
+                alt={s.alt}
+                fill
+                priority={i === 0}
+                unoptimized={!s.image.startsWith("/")}
+                sizes="(max-width: 1024px) 100vw, 992px"
+                className="object-cover"
+              />
+            );
+            return s.href ? (
+              <Link key={s.id} href={s.href} tabIndex={i === index ? undefined : -1} {...props}>
+                {picture}
+              </Link>
+            ) : (
+              <div key={s.id} {...props}>
+                {picture}
+              </div>
+            );
+          })}
         </div>
 
         {slides.length > 1 && (
@@ -95,7 +111,7 @@ export default function BannerSlides({ slides }: { slides: BannerSlide[] }) {
         <div className="flex justify-center items-center">
           {slides.map((s, i) => (
             <button
-              key={s.image}
+              key={s.id}
               type="button"
               aria-label={"Imagem " + (i + 1) + " de " + slides.length}
               aria-current={i === index ? "true" : undefined}

@@ -65,7 +65,7 @@ export async function createImageUpload(contentType: string): Promise<{
 
 // THE ONLY WAY FILES GET DELETED. Given candidate URLs, removes from Storage
 // just those that are (a) ours and (b) no longer referenced by any product's
-// main photo or gallery, nor by the home page banner. Safe to call with anything: shared, legacy or
+// main photo or gallery, nor by the home page (its background photo and banners). Safe to call with anything: shared, legacy or
 // still-used photos are skipped. Returns how many files were removed.
 //
 // Called after a product save (to drop photos that were replaced or removed),
@@ -79,18 +79,21 @@ export async function removeUnreferencedImages(urls: string[]): Promise<number> 
   const [mains, gallery, home] = await Promise.all([
     db.from("products").select("image").in("image", ours),
     db.from("product_images").select("url").in("url", ours),
-    // The home page banner (/admin → Montra) lives in the same bucket.
-    db.from("store_settings").select("value").eq("key", "home").maybeSingle(),
+    // The home page photo (Montra) and the banners live in the same bucket.
+    db.from("store_settings").select("key, value").in("key", ["home", "banners"]),
   ]);
   if (mains.error) throw mains.error;
   if (gallery.error) throw gallery.error;
   if (home.error) throw home.error;
 
-  const heroImage = (home.data?.value as { heroImage?: string } | null)?.heroImage;
+  const settings = new Map((home.data as { key: string; value: unknown }[]).map((r) => [r.key, r.value]));
+  const heroImage = (settings.get("home") as { heroImage?: string } | undefined)?.heroImage;
+  const banners = (settings.get("banners") as { image: string }[] | undefined) ?? [];
   const stillUsed = new Set<string>([
     ...(mains.data as { image: string }[]).map((r) => r.image),
     ...(gallery.data as { url: string }[]).map((r) => r.url),
     ...(heroImage ? [heroImage] : []),
+    ...banners.map((b) => b.image),
   ]);
 
   const paths = ours

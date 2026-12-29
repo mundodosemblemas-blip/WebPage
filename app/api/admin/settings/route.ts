@@ -8,16 +8,18 @@ import {
   HELP_PAGES,
   HOME_SECTION_KINDS,
   ISLANDS,
+  MAX_BANNERS,
   MAX_HOME_SECTIONS,
   MAX_SECTION_ITEMS,
   type BankDetails,
+  type BannerSlide,
   type ContactDetails,
   type HomeSection,
   type HomeSettings,
   type PagesContent,
 } from "@/lib/types";
 
-// GET /api/admin/settings — everything: bank, contact, home, pages, shipping
+// GET /api/admin/settings — everything: bank, contact, home, banners, pages, shipping
 // PUT /api/admin/settings — save any of those keys; the ones left out are kept,
 //                           so each admin screen sends only its own part.
 
@@ -129,6 +131,27 @@ function parseHome(h: Record<string, unknown>): Parsed<HomeSettings> {
   return { value: home };
 }
 
+function parseBanners(raw: unknown): Parsed<BannerSlide[]> {
+  if (!Array.isArray(raw)) return { error: "Lista de banners inválida." };
+  if (raw.length > MAX_BANNERS) return { error: "No máximo " + MAX_BANNERS + " banners." };
+  const out: BannerSlide[] = [];
+  for (const [i, b] of (raw as (Record<string, unknown> | null)[]).entries()) {
+    const image = text(b?.image, 500);
+    if (!image || !(/^https?:\/\//i.test(image) || /^\/(?![/\\])/.test(image))) {
+      return { error: "Imagem inválida no banner " + (i + 1) + "." };
+    }
+    const alt = text(b?.alt, 200);
+    if (!alt) return { error: "Escreva a descrição do banner " + (i + 1) + "." };
+    // A page of the shop ("/…", not "//other-site") or a web link.
+    const href = text(b?.href, 300);
+    if (href && !/^(https?:\/\/|\/(?![/\\]))/i.test(href)) {
+      return { error: "Endereço inválido no banner " + (i + 1) + ": comece por / ou https://" };
+    }
+    out.push({ id: text(b?.id, 40) ?? crypto.randomUUID(), image, alt, href, active: b?.active !== false });
+  }
+  return { value: out };
+}
+
 // The admin templates mark what only the shop can say with [square brackets].
 // A page still holding one is refused, so a half-filled policy never goes live.
 const PLACEHOLDER = /\[[^\]\n]{3,}\]/;
@@ -193,6 +216,11 @@ export async function PUT(request: Request) {
     const home = parseHome((body.home ?? {}) as Record<string, unknown>);
     if ("error" in home) return NextResponse.json({ error: home.error }, { status: 400 });
     patch.home = home.value;
+  }
+  if (body.banners !== undefined) {
+    const banners = parseBanners(body.banners);
+    if ("error" in banners) return NextResponse.json({ error: banners.error }, { status: 400 });
+    patch.banners = banners.value;
   }
   let shipping: (ShippingInput & { id?: string })[] | undefined;
   if (body.shipping !== undefined) {

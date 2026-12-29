@@ -2,6 +2,8 @@
 // wording can change without touching layout code. The home banner's title and
 // text can be overridden in /admin → Montra; these are the defaults.
 
+import type { BannerSlide } from "./types";
+
 export const TAGLINE =
   "A primeira loja online de materiais de Desbravadores e Aventureiros em Cabo Verde";
 
@@ -19,19 +21,13 @@ export const DEFAULT_ANNOUNCEMENTS = [
 export const MAX_ANNOUNCEMENTS = 8;
 export const MAX_ANNOUNCEMENT_LENGTH = 140;
 
-// The slideshow at the top of the home page, in order. Pictures are 21:9 files
-// in /public; `alt` repeats the text drawn in the picture.
-export interface BannerSlide {
-  image: string;
-  alt: string;
-  href: string;
-}
-
-export const BANNER_SLIDES: BannerSlide[] = [
-  { image: "/B1.jpeg", alt: "Pronto para a investidura: fivelas e classes completas. Encomendas facilitadas.", href: "/produtos" },
-  { image: "/B2.jpeg", alt: "Enviamos para todas as ilhas: entrega em todo o arquipélago", href: "/ajuda/envios" },
-  { image: "/B3.jpeg", alt: "Stock local em Cabo Verde: fivelas, pins e acessórios, pronta entrega", href: "/produtos" },
-  { image: "/B4.jpeg", alt: "Nunca mais fique sem investir por falta de material", href: "/produtos" },
+// The home page slideshow until the admin saves their own in /admin → Banners.
+// Pictures are 21:9 files in /public; `alt` repeats the text drawn in them.
+export const DEFAULT_BANNERS: BannerSlide[] = [
+  { id: "b1", image: "/B1.jpeg", alt: "Pronto para a investidura: fivelas e classes completas. Encomendas facilitadas.", href: "/produtos", active: true },
+  { id: "b2", image: "/B2.jpeg", alt: "Enviamos para todas as ilhas: entrega em todo o arquipélago", href: "/ajuda/envios", active: true },
+  { id: "b3", image: "/B3.jpeg", alt: "Stock local em Cabo Verde: fivelas, pins e acessórios, pronta entrega", href: "/produtos", active: true },
+  { id: "b4", image: "/B4.jpeg", alt: "Nunca mais fique sem investir por falta de material", href: "/produtos", active: true },
 ];
 
 export const HERO_SUBLINE =

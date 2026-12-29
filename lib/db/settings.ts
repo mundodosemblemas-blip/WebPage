@@ -1,7 +1,7 @@
 import "server-only";
 
 // Shop settings the admin edits from /admin: bank details for the transfer,
-// contact details, the home page layout and the help pages' text. Small
+// contact details, the home page layout and banners, and the help pages' text. Small
 // key/value rows in store_settings (migration 008).
 
 import { unstable_cache } from "next/cache";
@@ -9,6 +9,7 @@ import { supabaseAdmin } from "../supabase-admin";
 import {
   DEFAULT_INVENTORY,
   type BankDetails,
+  type BannerSlide,
   type ContactDetails,
   type HomeSettings,
   type InventorySettings,
@@ -16,7 +17,7 @@ import {
 } from "../types";
 
 const TABLE = "store_settings";
-const KEYS = ["bank", "contact", "home", "pages", "inventory"] as const;
+const KEYS = ["bank", "contact", "home", "pages", "inventory", "banners"] as const;
 
 export interface StoreSettings {
   bank: BankDetails;
@@ -24,6 +25,7 @@ export interface StoreSettings {
   home: HomeSettings;
   pages: PagesContent;
   inventory: InventorySettings;
+  banners: BannerSlide[] | null; // null = never saved: the defaults
 }
 
 export async function getSettings(): Promise<StoreSettings> {
@@ -36,10 +38,11 @@ export async function getSettings(): Promise<StoreSettings> {
     home: (byKey.get("home") as HomeSettings) ?? {},
     pages: (byKey.get("pages") as PagesContent) ?? {},
     inventory: { ...DEFAULT_INVENTORY, ...((byKey.get("inventory") as Partial<InventorySettings>) ?? {}) },
+    banners: (byKey.get("banners") as BannerSlide[] | undefined) ?? null,
   };
 }
 
-const EMPTY: StoreSettings = { bank: {}, contact: {}, home: {}, pages: {}, inventory: DEFAULT_INVENTORY };
+const EMPTY: StoreSettings = { bank: {}, contact: {}, home: {}, pages: {}, inventory: DEFAULT_INVENTORY, banners: null };
 
 // For places that must still work if the settings cannot be read (emails,
 // the order page): fall back to empty details rather than failing.
@@ -57,11 +60,11 @@ export async function getSettingsSafe(): Promise<StoreSettings> {
 // refreshStorefront() on save. Bank details are left out: they are read
 // fresh where they are needed (checkout, the order page, emails).
 export const getPublicSettings = unstable_cache(
-  async (): Promise<Pick<StoreSettings, "contact" | "home" | "pages">> => {
-    const { contact, home, pages } = await getSettingsSafe();
-    return { contact, home, pages };
+  async (): Promise<Pick<StoreSettings, "contact" | "home" | "pages" | "banners">> => {
+    const { contact, home, pages, banners } = await getSettingsSafe();
+    return { contact, home, pages, banners };
   },
-  ["public-settings-v1"],
+  ["public-settings-v2"],
   { revalidate: 60, tags: ["catalog"] }
 );
 

@@ -12,17 +12,19 @@ import SiteFooter from "./components/SiteFooter";
 import ProductCard from "./produtos/ProductCard";
 import { availabilityOf, clubHref, type CatalogIndex } from "@/lib/catalog";
 import type { ResolvedSection } from "@/lib/home-sections";
-import { BANNER_SLIDES, HERO_HEADLINE, HERO_SUBLINE } from "@/lib/marketing";
-import type { HomeSettings } from "@/lib/types";
+import { HERO_HEADLINE, HERO_SUBLINE } from "@/lib/marketing";
+import type { BannerSlide, HomeSettings } from "@/lib/types";
 
 export default function HomeStore({
   index,
   home,
+  banners,
   sections,
   failed = false,
 }: {
   index: CatalogIndex;
   home: HomeSettings;
+  banners: BannerSlide[];
   sections: ResolvedSection[];
   failed?: boolean;
 }) {
@@ -31,7 +33,7 @@ export default function HomeStore({
       <ShopHeader index={index} />
 
       <main className="flex-1 w-full">
-        <BannerSlides slides={BANNER_SLIDES} />
+        <BannerSlides slides={banners} />
         {/* <Hero index={index} home={home} /> */}
 
         {failed ? (

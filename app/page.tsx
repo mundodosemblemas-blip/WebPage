@@ -4,6 +4,7 @@ import { listProducts } from "@/lib/db/products";
 import { getPublicSettings } from "@/lib/db/settings";
 import { resolveHomeSections, type ResolvedSection } from "@/lib/home-sections";
 import type { CatalogIndex } from "@/lib/catalog";
+import { DEFAULT_BANNERS } from "@/lib/marketing";
 import type { HomeSettings } from "@/lib/types";
 
 // Same cadence as the catalog: admin edits appear within the minute (at once,
@@ -15,6 +16,7 @@ export default async function HomePage() {
   let index: CatalogIndex = { clubs: [], categories: [], counts: {}, batches: [] };
   let home: HomeSettings = {};
   let sections: ResolvedSection[] = [];
+  let banners = DEFAULT_BANNERS;
   let failed = false;
 
   try {
@@ -25,6 +27,7 @@ export default async function HomePage() {
     ]);
     index = idx;
     home = settings.home;
+    banners = settings.banners ?? DEFAULT_BANNERS;
     sections = resolveHomeSections(home, index, products);
   } catch (err) {
     // Never let a database problem fail the build or masquerade as an empty
@@ -33,5 +36,5 @@ export default async function HomePage() {
     failed = true;
   }
 
-  return <HomeStore index={index} home={home} sections={sections} failed={failed} />;
+  return <HomeStore index={index} home={home} banners={banners.filter((b) => b.active)} sections={sections} failed={failed} />;
 }

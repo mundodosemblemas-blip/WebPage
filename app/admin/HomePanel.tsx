@@ -9,7 +9,7 @@
 // page, so a row for an empty category does no harm.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { compressImage } from "@/lib/image-compress";
+import { uploadImage } from "@/lib/upload-image";
 import { buildTree, flattenTree } from "@/lib/catalog";
 import { PageHeader } from "./ui";
 import { DEFAULT_ANNOUNCEMENTS, MAX_ANNOUNCEMENTS, MAX_ANNOUNCEMENT_LENGTH } from "@/lib/marketing";
@@ -28,20 +28,6 @@ import {
 
 let nextId = 0;
 const newId = () => "s" + Date.now().toString(36) + (nextId++).toString(36);
-
-async function uploadImage(file: File): Promise<string> {
-  const blob = await compressImage(file);
-  const slot = await fetch("/api/admin/uploads", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ contentType: blob.type }),
-  });
-  const data = await slot.json();
-  if (!slot.ok) throw new Error(data.error ?? "Não foi possível preparar o envio.");
-  const put = await fetch(data.signedUrl, { method: "PUT", headers: { "Content-Type": blob.type }, body: blob });
-  if (!put.ok) throw new Error("O envio da imagem falhou.");
-  return data.publicUrl as string;
-}
 
 export default function HomePanel() {
   const [home, setHome] = useState<HomeSettings>({});
